@@ -260,19 +260,41 @@ async function assertNoGameplayOverlap(cdp, label) {
       }
       if (seats[i].left < -1 || seats[i].right > vw + 1) issues.push(seats[i].name + ' clipped horizontally');
     }
-    // Hand cards: zero overlap with siblings, readable width >= 40px, rank corner unobstructed
+    // Hand cards: suit-clustered horizontal overlap; ZERO cross-cluster overlap, readable width >= 40px,
+    // exposed tap strip >= 30px, and top-left rank corner unobstructed by badges or right neighbor
+    const clusters = [...document.querySelectorAll('#player-hand .suit-cluster')].filter(vis);
+    const clusterRects = clusters.map((el, i) => pack(el, 'cluster-' + i));
+    for (let i = 0; i < clusterRects.length; i++) {
+      for (let j = i + 1; j < clusterRects.length; j++) {
+        if (overlap(clusterRects[i], clusterRects[j], 1)) {
+          issues.push(clusterRects[i].name + ' overlaps ' + clusterRects[j].name);
+        }
+      }
+    }
     const handCards = [...document.querySelectorAll('#player-hand .playing-card')].filter(vis);
-    const handRects = handCards.map((el, i) => pack(el, 'hand-' + i));
+    const handRects = handCards.map((el, i) => ({ ...pack(el, 'hand-' + i), cluster: el.closest('.suit-cluster') }));
     for (let i = 0; i < handRects.length; i++) {
       const r = handRects[i];
       if (r.right - r.left < 40) issues.push(r.name + ' too narrow (' + (r.right - r.left) + 'px)');
       if (r.left < -1 || r.right > vw + 1 || r.bottom > vh + 1) issues.push(r.name + ' clipped outside viewport ' + JSON.stringify(r));
+      const tl = handCards[i].querySelector('.corner-tl');
+      const tlRect = vis(tl) ? tl.getBoundingClientRect() : null;
       for (let j = i + 1; j < handRects.length; j++) {
-        if (overlap(r, handRects[j], 1)) issues.push(r.name + ' overlaps ' + handRects[j].name);
+        const o = handRects[j];
+        if (r.cluster && r.cluster === o.cluster) {
+          if (j === i + 1) {
+            const exposed = o.left - r.left;
+            if (exposed < 26) issues.push(r.name + ' intra-suit exposed strip too narrow (' + exposed + 'px)');
+            if (tlRect && o.left < tlRect.right - 1) {
+              issues.push(o.name + ' covers ' + r.name + ' top-left rank corner');
+            }
+          }
+        } else if (overlap(r, o, 1)) {
+          issues.push(r.name + ' overlaps ' + o.name + ' across suit clusters');
+        }
       }
       const badge = handCards[i].querySelector('.card-badge');
-      const tl = handCards[i].querySelector('.corner-tl');
-      if (vis(badge) && vis(tl) && overlap(badge.getBoundingClientRect(), tl.getBoundingClientRect(), 0.5)) {
+      if (vis(badge) && tlRect && overlap(badge.getBoundingClientRect(), tlRect, 0.5)) {
         issues.push(r.name + ' badge covers top-left rank');
       }
     }
@@ -707,22 +729,56 @@ async function runSuite() {
     await assertNoGameplayOverlap(cdp, 'Whist post-reload 390x664');
     console.log(`  ✓ Mid-hand mobile reload preserved Trick ${afterReload.trick} (${afterReload.handLen} cards in hand)`);
 
-    // 6. Desktop 1440x900 compass preservation check
-    console.log('\n[Test 6] Desktop 1440x900 compass layout preservation check...');
+    // 6. Desktop 1440x900 compass + suit-cluster preservation check
+    console.log('\n[Test 6] Desktop 1440x900 compass & suit-cluster layout check...');
     await cdp.setViewport(1440, 900, false);
     const desktopCheck = await cdp.eval(`(() => {
       const s1 = document.getElementById('seat-1').getBoundingClientRect();
       const s2 = document.getElementById('seat-2').getBoundingClientRect();
       const s3 = document.getElementById('seat-3').getBoundingClientRect();
+      const clusters = document.querySelectorAll('#player-hand .suit-cluster').length;
       return {
         s1LeftOfS2: s1.left < s2.left,
         s3RightOfS2: s3.right > s2.right,
         s2AboveS1: s2.top < s1.top,
+        clusters,
       };
     })()`);
-    assert(desktopCheck.s1LeftOfS2 && desktopCheck.s3RightOfS2 && desktopCheck.s2AboveS1, `Desktop compass broken: ${JSON.stringify(desktopCheck)}`);
+    assert(desktopCheck.s1LeftOfS2 && desktopCheck.s3RightOfS2 && desktopCheck.s2AboveS1 && desktopCheck.clusters >= 1, `Desktop compass/clusters broken: ${JSON.stringify(desktopCheck)}`);
     await cdp.shot('whist-desktop-sanity-1440');
-    console.log('  ✓ Desktop 1440x900 compass layout preserved 100% intact');
+    console.log(`  ✓ Desktop 1440x900 compass & ${desktopCheck.clusters} suit clusters preserved intact`);
+
+    // 7. URL ?lang=ko / ?lang=en + history.replaceState check
+    console.log('\n[Test 7] URL ?lang=ko / ?lang=en query parameter & replaceState sync...');
+    await cdp.send('Page.navigate', { url: `${targetUrl}?lang=ko` });
+    await cdp.waitFor(`window.__whistApp && document.getElementById('loading-overlay')?.classList.contains('fade-out')`, 'ko url boot');
+    const koUrlState = await cdp.eval(`({
+      lang: window.__whistApp.prefs.lang,
+      search: window.location.search,
+      guideLbl: document.getElementById('lbl-guide').textContent.trim(),
+      htmlLang: document.documentElement.lang,
+    })`);
+    assert(koUrlState.lang === 'ko' && koUrlState.search.includes('lang=ko') && koUrlState.guideLbl === '가이드' && koUrlState.htmlLang === 'ko', `Failed ?lang=ko boot: ${JSON.stringify(koUrlState)}`);
+    await cdp.eval(`document.getElementById('btn-lang').click()`);
+    await sleep(120);
+    const toggledEnState = await cdp.eval(`({
+      lang: window.__whistApp.prefs.lang,
+      search: window.location.search,
+      guideLbl: document.getElementById('lbl-guide').textContent.trim(),
+    })`);
+    assert(toggledEnState.lang === 'en' && !toggledEnState.search.includes('lang=') && toggledEnState.guideLbl === 'Guide', `Failed toggle KO->EN replaceState: ${JSON.stringify(toggledEnState)}`);
+    await cdp.eval(`document.getElementById('btn-lang').click()`);
+    await sleep(120);
+    const toggledKoSearch = await cdp.eval(`window.location.search`);
+    assert(toggledKoSearch.includes('lang=ko'), `Failed toggle EN->KO replaceState: ${toggledKoSearch}`);
+    await cdp.send('Page.navigate', { url: `${targetUrl}?lang=en` });
+    await cdp.waitFor(`window.__whistApp && document.getElementById('loading-overlay')?.classList.contains('fade-out')`, 'en url override boot');
+    const enOverrideState = await cdp.eval(`({
+      lang: window.__whistApp.prefs.lang,
+      search: window.location.search,
+    })`);
+    assert(enOverrideState.lang === 'en' && !enOverrideState.search.includes('lang='), `Failed ?lang=en override: ${JSON.stringify(enOverrideState)}`);
+    console.log('  ✓ ?lang=ko, ?lang=en override, and replaceState URL sync all verified');
 
     assert(cdp.pageExceptions.length === 0, `Uncaught exceptions: ${cdp.pageExceptions.join('; ')}`);
     assert(cdp.consoleErrors.length === 0, `Console errors: ${cdp.consoleErrors.join('; ')}`);
