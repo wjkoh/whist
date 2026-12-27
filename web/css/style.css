@@ -1246,8 +1246,8 @@ body {
   min-width: 28px;
   padding: 4px 6px;
   text-align: center;
-  background: var(--card-face);
-  color: var(--ink-outline);
+  background: #f7f3e8;
+  color: #11151d;
   border: 2px solid var(--ink-outline);
   box-shadow: 0 2px 0 var(--ink-outline);
   font-family: var(--font-px);
