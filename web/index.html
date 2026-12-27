@@ -6,7 +6,7 @@
   <title>Whist (휘스트) | Classic 4-Player Partnership Card Game</title>
   <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
-  <link rel="stylesheet" href="./css/style.css?v=20261227r" />
+  <link rel="stylesheet" href="./css/style.css?v=20261227s" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -47,51 +47,37 @@
         <div id="turnup-mini-slot" class="turnup-mini-slot"></div>
       </div>
 
-      <!-- Live 13-Trick Book Gauge (Book = 6) -->
+      <!-- Live 13-Trick Visual Tug-of-War (Book = 6) -->
       <div id="score-gauge" class="score-gauge">
-        <div class="score-tiles">
-          <div class="score-tile tile-us" id="tile-us">
-            <span class="tile-lbl" id="gauge-us-label">Us (S/N)</span>
-            <strong class="tile-num" id="gauge-us-val">0</strong>
-            <span class="tile-sub" id="gauge-book-lbl">Book 6</span>
+        <div class="score-split-head">
+          <div class="score-side-chip side-us" id="tile-us">
+            <span class="side-lbl" id="gauge-us-label">Us</span>
+            <strong class="side-num" id="gauge-us-val">0</strong>
+            <span class="side-over hidden" id="gauge-us-over"></span>
           </div>
-          <div class="score-vs">VS</div>
-          <div class="score-tile tile-them" id="tile-them">
-            <span class="tile-lbl" id="gauge-them-label">Them (W/E)</span>
-            <strong class="tile-num" id="gauge-them-val">0</strong>
-            <span class="tile-sub">/ 13</span>
+          <div class="score-side-chip side-them" id="tile-them">
+            <span class="side-over hidden" id="gauge-them-over"></span>
+            <strong class="side-num" id="gauge-them-val">0</strong>
+            <span class="side-lbl" id="gauge-them-label">Them</span>
           </div>
         </div>
         <div class="gauge-pips" id="gauge-pips" aria-label="Tricks won this hand"></div>
-        <div class="gauge-status" id="gauge-status"></div>
       </div>
 
-      <!-- Match Scoreboard (Game to 5, Rubber of 2) -->
-      <div class="match-box" id="match-box">
-        <div class="match-leader-bar" id="match-leader-bar">
-          <span id="match-leader-text">Match Tied</span>
+      <!-- Visual Match Progress (5-pt Game Pips + 2-Game Rubber Diamonds) -->
+      <div class="match-box" id="match-box" aria-label="Match progress">
+        <div class="match-vis-row" id="m-row-us">
+          <strong class="m-us" id="m-us-name">Us</strong>
+          <div class="match-goal-pips" id="m-us-pips" aria-hidden="true"></div>
+          <div class="mts-game-gems" id="m-us-gems" aria-hidden="true"></div>
+          <span class="m-rubbers hidden" id="m-us-rubbers"></span>
         </div>
-        <div class="match-row match-head">
-          <span></span>
-          <span id="m-lbl-pts">Pts / 5</span>
-          <span id="m-lbl-games">Games</span>
-          <span id="m-lbl-rubbers">Rubbers</span>
+        <div class="match-vis-row" id="m-row-them">
+          <strong class="m-them" id="m-them-name">Them</strong>
+          <div class="match-goal-pips" id="m-them-pips" aria-hidden="true"></div>
+          <div class="mts-game-gems" id="m-them-gems" aria-hidden="true"></div>
+          <span class="m-rubbers hidden" id="m-them-rubbers"></span>
         </div>
-        <div class="match-row match-team-row" id="m-row-us">
-          <strong class="m-us" id="m-us-name">Us (S/N)</strong>
-          <span id="m-us-pts">0</span>
-          <span id="m-us-games">0</span>
-          <span id="m-us-rubbers">0</span>
-        </div>
-        <div class="match-goal-pips" id="m-us-pips" aria-hidden="true"></div>
-        <div class="match-row match-team-row" id="m-row-them">
-          <strong class="m-them" id="m-them-name">Them (W/E)</strong>
-          <span id="m-them-pts">0</span>
-          <span id="m-them-games">0</span>
-          <span id="m-them-rubbers">0</span>
-        </div>
-        <div class="match-goal-pips" id="m-them-pips" aria-hidden="true"></div>
-        <div class="match-goal-note" id="match-goal-note">5 pts → 1 Game · 2 Games → Rubber</div>
       </div>
 
       <!-- Live AI Intelligence Meter -->
@@ -154,25 +140,20 @@
           <section class="seat seat-3" id="seat-3" data-seat="3"></section>
         </div>
 
-        <!-- Compact Mobile/Tablet Live Team Scoreboard (Hand Tricks + Overall Match Lead + Multi-Round Goal) -->
+        <!-- Compact Visual Mobile/Tablet Team Bar (Match Pips + 13-Trick Tug-of-War) -->
         <div class="mobile-team-strip" id="mobile-team-strip" aria-label="Team scoreboard">
           <div class="mts-row">
             <span class="mts-side mts-us" id="mts-us">Us 0</span>
-            <span class="mts-match" id="mts-match">Match 0–0</span>
-            <span class="mts-side mts-them" id="mts-them">0 Them</span>
-          </div>
-          <div class="gauge-pips mts-pips" id="m-trick-pips" aria-hidden="true"></div>
-          <div class="mts-road" id="mts-road" aria-label="Match victory progress">
-            <div class="mts-road-side">
+            <div class="mts-road-center">
               <span class="mts-goal-pips" id="mts-us-pips"></span>
               <span class="mts-game-gems" id="mts-us-gems"></span>
-            </div>
-            <span class="mts-road-lbl" id="mts-road-lbl">5pt→G · 2G🏆</span>
-            <div class="mts-road-side mts-road-right">
+              <span class="mts-sep" aria-hidden="true"></span>
               <span class="mts-game-gems" id="mts-them-gems"></span>
               <span class="mts-goal-pips" id="mts-them-pips"></span>
             </div>
+            <span class="mts-side mts-them" id="mts-them">0 Them</span>
           </div>
+          <div class="gauge-pips mts-pips" id="m-trick-pips" aria-hidden="true"></div>
         </div>
 
         <div id="table-banner" class="table-banner hidden"></div>
@@ -402,6 +383,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261227r"></script>
+  <script type="module" src="./js/app.js?v=20261227s"></script>
 </body>
 </html>

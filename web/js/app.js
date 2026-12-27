@@ -1,17 +1,17 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261227r';
-import { sound } from './audio/sound.js?v=20261227r';
-import { bgm } from './audio/bgm.js?v=20261227r';
+import { TableGL } from './webgl/table-gl.js?v=20261227s';
+import { sound } from './audio/sound.js?v=20261227s';
+import { bgm } from './audio/bgm.js?v=20261227s';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261227r';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227r';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227r';
+} from './ui/cards-svg.js?v=20261227s';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227s';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227s';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -36,7 +36,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261227r');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261227s');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -1462,15 +1462,7 @@ class WhistApp {
     document.getElementById('hud-round-meta').textContent = meta;
 
     const suitLabel = `${SUIT_SYMBOLS[s.trumpSuit]} ${SUIT_NAMES[L][s.trumpSuit]}`;
-    const dealerName = SEAT_NAMES[L][s.dealer];
-    const subLine = s.turnUpVisible
-      ? t(L, 'turnUpLabel', { card: s.turnUpCard, dealer: dealerName })
-      : t(L, 'turnUpPickedUp', { dealer: dealerName });
-
-    document.getElementById('trump-text').innerHTML = `
-      <span class="c-giruda"><span class="c-lbl">${t(L, 'trumpLabel')}: </span>${suitLabel}</span>
-      <span class="c-declarer">${subLine}</span>
-    `;
+    document.getElementById('trump-text').innerHTML = `<span class="c-giruda">${suitLabel}</span>`;
 
     // Show mini face-up Turn-Up card in the HUD during Trick 1!
     const miniSlot = document.getElementById('turnup-mini-slot');
@@ -1490,62 +1482,35 @@ class WhistApp {
       miniSlot.classList.add('hidden');
     }
 
-    // 13-Trick Book Gauge (13 discrete tug-of-war pips + over-book gold highlight)
+    // 13-Trick Visual Tug-of-War (pure pips + color-coded counts)
     const usTricks = s.tricksWonByTeam[0];
     const themTricks = s.tricksWonByTeam[1];
-    const leftTricks = Math.max(0, 13 - usTricks - themTricks);
-    document.getElementById('gauge-us-label').textContent = t(L, 'teamUs');
-    document.getElementById('gauge-them-label').textContent = t(L, 'teamThem');
-    document.getElementById('gauge-book-lbl').textContent = t(L, 'bookTarget');
+    document.getElementById('gauge-us-label').textContent = t(L, 'teamUsShort');
+    document.getElementById('gauge-them-label').textContent = t(L, 'teamThemShort');
     document.getElementById('gauge-us-val').textContent = String(usTricks);
     document.getElementById('gauge-them-val').textContent = String(themTricks);
+    const usOverEl = document.getElementById('gauge-us-over');
+    if (usOverEl) {
+      usOverEl.textContent = usTricks >= 7 ? `+${usTricks - 6}` : '';
+      usOverEl.classList.toggle('hidden', usTricks < 7);
+    }
+    const themOverEl = document.getElementById('gauge-them-over');
+    if (themOverEl) {
+      themOverEl.textContent = themTricks >= 7 ? `+${themTricks - 6}` : '';
+      themOverEl.classList.toggle('hidden', themTricks < 7);
+    }
     const pipsHtml = this.buildTrickPipsHtml(usTricks, themTricks);
     const desktopPips = document.getElementById('gauge-pips');
     if (desktopPips) desktopPips.innerHTML = pipsHtml;
     document.getElementById('tile-us').classList.toggle('is-blazing', usTricks >= 7);
 
-    const statusEl = document.getElementById('gauge-status');
-    if (statusEl) {
-      statusEl.className = 'gauge-status';
-      if (usTricks >= 7) {
-        statusEl.textContent = t(L, 'handStatusUsOver', { pts: usTricks - 6 });
-        statusEl.classList.add('is-over-us');
-      } else if (themTricks >= 7) {
-        statusEl.textContent = t(L, 'handStatusThemOver', { pts: themTricks - 6 });
-        statusEl.classList.add('is-them');
-      } else if (usTricks > themTricks) {
-        statusEl.textContent = t(L, 'handStatusUsLead', { left: leftTricks });
-        statusEl.classList.add('is-us');
-      } else if (themTricks > usTricks) {
-        statusEl.textContent = t(L, 'handStatusThemLead', { left: leftTricks });
-        statusEl.classList.add('is-them');
-      } else {
-        statusEl.textContent = t(L, 'handStatusTied', { left: leftTricks });
-      }
-    }
-
-    // Match Scoreboard (with overall leader highlight & goal pips)
+    // Visual Match Progress (5-pt Game Pips + 2-Game Rubber Diamonds)
     const m = s.match;
     const matchLeader = this.getMatchLeader(m);
-    document.getElementById('m-lbl-pts').textContent = t(L, 'matchPtsLabel', { goal: m.gameGoal });
-    document.getElementById('m-lbl-games').textContent = t(L, 'matchGamesLabel');
-    document.getElementById('m-lbl-rubbers').textContent = t(L, 'matchRubbersLabel');
+    const matchBox = document.getElementById('match-box');
+    if (matchBox) matchBox.title = this.getMatchGoalNote(m, L);
     document.getElementById('m-us-name').textContent = t(L, 'teamUsShort');
     document.getElementById('m-them-name').textContent = t(L, 'teamThemShort');
-    document.getElementById('m-us-pts').textContent = String(m.points[0]);
-    document.getElementById('m-us-games').textContent = String(m.games[0]);
-    document.getElementById('m-us-rubbers').textContent = String(m.rubbers[0]);
-    document.getElementById('m-them-pts').textContent = String(m.points[1]);
-    document.getElementById('m-them-games').textContent = String(m.games[1]);
-    document.getElementById('m-them-rubbers').textContent = String(m.rubbers[1]);
-
-    const leaderBar = document.getElementById('match-leader-bar');
-    const leaderTxt = document.getElementById('match-leader-text');
-    if (leaderBar && leaderTxt) {
-      leaderBar.className = `match-leader-bar ${matchLeader === 0 ? 'lead-us' : matchLeader === 1 ? 'lead-them' : ''}`;
-      leaderTxt.textContent =
-        matchLeader === 0 ? `★ ${t(L, 'matchLeadUs')}` : matchLeader === 1 ? `★ ${t(L, 'matchLeadThem')}` : t(L, 'matchTied');
-    }
     document.getElementById('m-row-us')?.classList.toggle('is-leader-us', matchLeader === 0);
     document.getElementById('m-row-them')?.classList.toggle('is-leader-them', matchLeader === 1);
     const usPipsHtml = this.buildGoalPipsHtml(m.points[0], m.gameGoal, 'is-us');
@@ -1556,36 +1521,39 @@ class WhistApp {
     if (usPips) usPips.innerHTML = usPipsHtml;
     const themPips = document.getElementById('m-them-pips');
     if (themPips) themPips.innerHTML = themPipsHtml;
-    const goalNoteEl = document.getElementById('match-goal-note');
-    if (goalNoteEl) goalNoteEl.textContent = this.getMatchGoalNote(m, L);
+    const usGems = document.getElementById('m-us-gems');
+    if (usGems) usGems.innerHTML = usGemsHtml;
+    const themGems = document.getElementById('m-them-gems');
+    if (themGems) themGems.innerHTML = themGemsHtml;
+    const usRub = document.getElementById('m-us-rubbers');
+    if (usRub) {
+      usRub.textContent = m.rubbers[0] > 0 ? `🏆${m.rubbers[0]}` : '';
+      usRub.classList.toggle('hidden', m.rubbers[0] <= 0);
+    }
+    const themRub = document.getElementById('m-them-rubbers');
+    if (themRub) {
+      themRub.textContent = m.rubbers[1] > 0 ? `🏆${m.rubbers[1]}` : '';
+      themRub.classList.toggle('hidden', m.rubbers[1] <= 0);
+    }
 
-    // Compact Mobile/Tablet Live Team Score Strip
+    // Compact Visual Mobile/Tablet Team Bar (2 pure visual rows, zero prose)
     const mtsUs = document.getElementById('mts-us');
     const mtsThem = document.getElementById('mts-them');
-    const mtsMatch = document.getElementById('mts-match');
     const mtsPips = document.getElementById('m-trick-pips');
-    if (mtsUs && mtsThem && mtsMatch && mtsPips) {
+    if (mtsUs && mtsThem && mtsPips) {
       const usOver = usTricks >= 7 ? `<span class="mts-over">+${usTricks - 6}</span>` : '';
       const themOver = themTricks >= 7 ? `<span class="mts-over">+${themTricks - 6}</span>` : '';
       mtsUs.innerHTML = `${t(L, 'teamUsShort')} ${usTricks}${usOver}`;
       mtsThem.innerHTML = `${themOver}${themTricks} ${t(L, 'teamThemShort')}`;
-      const hasGR = m.games[0] > 0 || m.games[1] > 0 || m.rubbers[0] > 0 || m.rubbers[1] > 0;
-      const gTag = hasGR ? (L === 'ko' ? ` · ${m.games[0]}:${m.games[1]}G` : ` · ${m.games[0]}–${m.games[1]}G`) : '';
-      const leadArrow = matchLeader === 0 ? '◀ ' : matchLeader === 1 ? ' ▶' : '';
-      const scoreCore = `${t(L, 'matchShort', { us: m.points[0], them: m.points[1] })}${gTag}`;
-      mtsMatch.textContent = matchLeader === 0 ? `${leadArrow}${scoreCore}` : matchLeader === 1 ? `${scoreCore}${leadArrow}` : scoreCore;
-      mtsMatch.className = `mts-match ${matchLeader === 0 ? 'lead-us' : matchLeader === 1 ? 'lead-them' : ''}`;
       mtsPips.innerHTML = pipsHtml;
       const mtsUsPips = document.getElementById('mts-us-pips');
       const mtsThemPips = document.getElementById('mts-them-pips');
       const mtsUsGems = document.getElementById('mts-us-gems');
       const mtsThemGems = document.getElementById('mts-them-gems');
-      const mtsRoadLbl = document.getElementById('mts-road-lbl');
       if (mtsUsPips) mtsUsPips.innerHTML = usPipsHtml;
       if (mtsThemPips) mtsThemPips.innerHTML = themPipsHtml;
       if (mtsUsGems) mtsUsGems.innerHTML = usGemsHtml;
       if (mtsThemGems) mtsThemGems.innerHTML = themGemsHtml;
-      if (mtsRoadLbl) mtsRoadLbl.textContent = t(L, 'matchRoadCompact', { goal: m.gameGoal });
     }
 
     // Live AI Intelligence Meter
@@ -1632,6 +1600,15 @@ class WhistApp {
     document.getElementById('tut-message').textContent = t(L, key);
   }
 
+  buildSeatDotsHtml(count, isUs) {
+    if (count <= 0) return '';
+    const dotCls = isUs ? 'dot-us' : 'dot-them';
+    const shown = Math.min(count, 6);
+    const dots = Array.from({ length: shown }, () => `<span class="seat-dot ${dotCls}"></span>`).join('');
+    const extra = count > 6 ? `<span class="seat-dot-more">+${count - 6}</span>` : '';
+    return `<span class="seat-trick-dots" aria-label="${count}">${dots}${extra}</span>`;
+  }
+
   renderSeats() {
     const s = this.getDisplayState();
     const L = this.prefs.lang;
@@ -1644,7 +1621,7 @@ class WhistApp {
       const isPartner = p === 2;
       const roleBadge = isPartner
         ? `<span class="role-badge role-partner">${t(L, 'rolePartner')}</span>`
-        : `<span class="role-badge role-opp">${SEAT_DIRS[L][p]}</span>`;
+        : '';
       const dealerBadge =
         s.dealer === p ? `<span class="role-badge role-dealer">${t(L, 'roleDealer')}</span>` : '';
       const turnUpTag =
@@ -1663,6 +1640,8 @@ class WhistApp {
       const booksHtml = won > 0
         ? `<div class="trick-book-stack" title="${tip}">${booksInner}</div>`
         : '';
+      const dotsHtml = this.buildSeatDotsHtml(won, isPartner);
+      const statsInner = `${dotsHtml}${turnUpTag}`;
 
       seatEl.innerHTML = `
         <div class="seat-card">
@@ -1675,10 +1654,7 @@ class WhistApp {
               ${roleBadge}
               ${dealerBadge}
             </div>
-            <div class="seat-stats">
-              <span>${t(L, 'tricksCount', { n: won })}</span>
-              ${turnUpTag}
-            </div>
+            ${statsInner ? `<div class="seat-stats">${statsInner}</div>` : ''}
           </div>
         </div>
         <div class="seat-hand-backs">${backsHtml}</div>
@@ -1690,14 +1666,18 @@ class WhistApp {
     const p0Meta = document.getElementById('seat-0-meta');
     p0Meta.classList.toggle('is-active', s.currentPlayer === 0 && !this.trickFreeze);
     document.getElementById('seat-0-name').textContent = SEAT_NAMES[L][0];
-    document.getElementById('seat-0-dir').textContent = SEAT_DIRS[L][0];
+    document.getElementById('seat-0-dir').classList.add('hidden');
     const d0 = document.getElementById('seat-0-dealer');
     d0.textContent = t(L, 'roleDealer');
     d0.classList.toggle('hidden', s.dealer !== 0);
-    document.getElementById('seat-0-tricks').textContent = t(L, 'tricksCount', { n: s.tricksWonBySeat[0] });
-
-    const books0El = document.getElementById('seat-0-books');
     const won0 = s.tricksWonBySeat[0];
+    const t0El = document.getElementById('seat-0-tricks');
+    if (t0El) {
+      t0El.innerHTML = this.buildSeatDotsHtml(won0, true);
+      t0El.classList.toggle('hidden', won0 <= 0);
+      t0El.parentElement?.classList.toggle('hidden', won0 <= 0);
+    }
+    const books0El = document.getElementById('seat-0-books');
     if (won0 > 0) {
       books0El.innerHTML = this.buildZigZagBooksHtml(0, s, L);
       books0El.title = won0 === 1 ? t(L, 'tricksWonTooltipOne') : t(L, 'tricksWonTooltip', { n: won0 });
