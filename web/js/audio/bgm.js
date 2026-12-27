@@ -7,7 +7,7 @@
 //   5. Johannes Brahms — Waltz in A-flat Major, Op. 39 No. 15 (1865)
 //   6. Johann Sebastian Bach — Prelude in C Major, BWV 846 (1722)
 
-import { sound } from './sound.js?v=20261227m';
+import { sound } from './sound.js?v=20261227n';
 
 const NOTE_FREQ = {};
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
