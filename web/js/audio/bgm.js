@@ -3,6 +3,8 @@
 //   1. Erik Satie — Gymnopédie No. 1 (1888)
 //   2. Frédéric Chopin — Waltz in A Minor, B.150 (1847)
 
+import { sound } from './sound.js?v=20261227e';
+
 const NOTE_FREQ = {};
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 for (let oct = 1; oct <= 7; oct++) {
@@ -100,10 +102,10 @@ class ParlorBgm {
   }
 
   ensureGraph() {
-    if (this.ctx) return this.ctx;
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    this.ctx = new AC();
+    if (this.ctx && this.master) return this.ctx;
+    const ctx = sound.getSharedContext();
+    if (!ctx) return null;
+    this.ctx = ctx;
 
     this.master = this.ctx.createGain();
     this.master.gain.value = 0.0001;
@@ -138,9 +140,10 @@ class ParlorBgm {
     const now = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
     if (this.enabled && !document.hidden) {
-      this.ctx.resume().catch(() => {});
+      sound.unlock(true);
       this.master.gain.setTargetAtTime(0.14, now, 0.28);
       if (!this.started) this.startScheduler();
+      else this.tick();
     } else {
       this.master.gain.setTargetAtTime(0.0001, now, 0.18);
     }
@@ -150,11 +153,19 @@ class ParlorBgm {
     if (!this.enabled) return;
     const ctx = this.ensureGraph();
     if (!ctx) return;
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+    sound.unlock(true);
+    if (ctx.state !== 'running') {
+      ctx.resume().then(() => {
+        if (this.enabled && !document.hidden) {
+          this.nextBarTime = Math.max(this.nextBarTime, ctx.currentTime + 0.08);
+          this.tick();
+        }
+      }).catch(() => {});
     }
     if (!this.started) {
       this.startScheduler();
+    } else {
+      this.tick();
     }
     const now = ctx.currentTime;
     if (!document.hidden) {

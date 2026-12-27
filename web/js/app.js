@@ -1,8 +1,8 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
 import { TableGL } from './webgl/table-gl.js';
-import { sound } from './audio/sound.js';
-import { bgm } from './audio/bgm.js';
+import { sound } from './audio/sound.js?v=20261227e';
+import { bgm } from './audio/bgm.js?v=20261227e';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
@@ -274,12 +274,15 @@ class WhistApp {
       this.tableGL.setPointer(e.clientX / Math.max(window.innerWidth, 1), e.clientY / Math.max(window.innerHeight, 1));
     });
 
-    // Unlock Web Audio Public Domain BGM smoothly on first user interaction
+    // Unlock shared Web Audio (SFX + Public Domain BGM) on trusted iOS Safari gestures (touchend / click)
     const unlockAudio = () => {
+      sound.unlock(true);
       if (this.prefs.bgmOn) bgm.unlock();
     };
-    window.addEventListener('pointerdown', unlockAudio, { passive: true });
-    window.addEventListener('keydown', unlockAudio, { passive: true });
+    window.addEventListener('touchend', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('click', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
+    window.addEventListener('keydown', unlockAudio, { capture: true, passive: true });
 
     document.getElementById('btn-brand').addEventListener('click', () => this.openModal('welcome-modal'));
     document.getElementById('btn-guide').addEventListener('click', () => this.guide.open('basics'));
@@ -304,6 +307,10 @@ class WhistApp {
     document.getElementById('btn-mute').addEventListener('click', () => {
       this.prefs.soundOn = !this.prefs.soundOn;
       sound.setMuted(!this.prefs.soundOn);
+      if (this.prefs.soundOn) {
+        sound.unlock(true);
+        sound.bidClick();
+      }
       this.savePrefs();
       this.applyPrefsToUI();
     });
@@ -1055,9 +1062,18 @@ class WhistApp {
         })}</div>`
       : '';
 
+    const usMatchMeta =
+      m.games[0] > 0 || m.rubbers[0] > 0
+        ? `${m.points[0]}/${m.gameGoal} · ${m.games[0]}G ${m.rubbers[0]}R`
+        : `${m.points[0]}/${m.gameGoal}`;
+    const themMatchMeta =
+      m.games[1] > 0 || m.rubbers[1] > 0
+        ? `${m.points[1]}/${m.gameGoal} · ${m.games[1]}G ${m.rubbers[1]}R`
+        : `${m.points[1]}/${m.gameGoal}`;
+
     const rowsHtml = [0, 2, 1, 3]
       .map((p) => {
-        const teamName = p % 2 === 0 ? t(L, 'teamUs') : t(L, 'teamThem');
+        const teamName = p % 2 === 0 ? t(L, 'teamUsShort') : t(L, 'teamThemShort');
         return `
           <tr>
             <td><strong>${SEAT_NAMES[L][p]}</strong> <small class="seat-dir-dim">(${SEAT_DIRS[L][p]})</small></td>
@@ -1072,18 +1088,19 @@ class WhistApp {
       <div class="result-hero ${res.winningTeam === 0 ? 'won' : 'lost'}">
         <h2>${res.winningTeam === 0 ? t(L, 'resultUsWon') : t(L, 'resultThemWon')}</h2>
         ${specialBanner ? `<div class="result-tags">${specialBanner}</div>` : ''}
-        <p class="result-sub">${t(L, 'resultTricksSummary', { us: res.teamTricks[0], them: res.teamTricks[1] })}</p>
-        <div class="result-breakdown">${t(L, 'resultScoreLine', { usPts: res.trickPoints[0], themPts: res.trickPoints[1] })}</div>
+        <div class="result-score-grid">
+          <div class="result-score-tile is-us ${res.winningTeam === 0 ? 'is-winner' : ''}">
+            <span class="rst-label">${t(L, 'teamUsShort')}</span>
+            <strong class="rst-num">${res.teamTricks[0]}</strong>
+            <span class="rst-sub">+${res.trickPoints[0]} · ${usMatchMeta}</span>
+          </div>
+          <div class="result-score-tile is-them ${res.winningTeam === 1 ? 'is-winner' : ''}">
+            <span class="rst-label">${t(L, 'teamThemShort')}</span>
+            <strong class="rst-num">${res.teamTricks[1]}</strong>
+            <span class="rst-sub">+${res.trickPoints[1]} · ${themMatchMeta}</span>
+          </div>
+        </div>
         ${honorsLine}
-        <div class="result-breakdown">${t(L, 'resultMatchStatus', {
-          usP: m.points[0],
-          themP: m.points[1],
-          goal: m.gameGoal,
-          usG: m.games[0],
-          themG: m.games[1],
-          usR: m.rubbers[0],
-          themR: m.rubbers[1],
-        })}</div>
       </div>
 
       <table class="result-table">
@@ -1099,7 +1116,7 @@ class WhistApp {
 
       ${this.buildAiAdaptCardHtml(L)}
 
-      <div class="panel-actions" style="justify-content:center">
+      <div class="panel-actions result-actions">
         <button type="button" id="btn-next-round" class="btn btn-gold">${
           this.tutorialMode ? t(L, 'btnQuickPlay') : t(L, 'btnNextRound')
         }</button>

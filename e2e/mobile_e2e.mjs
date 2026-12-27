@@ -237,14 +237,46 @@ async function assertNoGameplayOverlap(cdp, label) {
     const hand = vis(handEl) ? pack(handEl, 'hand') : null;
 
     const issues = [];
-    // Seats vs Seats
+    // Top HUD bar readability: text labels visible & no horizontal clipping
+    for (const lblId of ['lbl-coach', 'lbl-tracker', 'lbl-guide']) {
+      const el = document.getElementById(lblId);
+      if (!vis(el)) issues.push('HUD label #' + lblId + ' hidden on mobile');
+    }
+    for (const btn of document.querySelectorAll('.hud-rail .hud-btn')) {
+      if (!vis(btn)) continue;
+      const r = btn.getBoundingClientRect();
+      if (r.left < -1 || r.right > vw + 1) issues.push('HUD button ' + (btn.id || btn.textContent.trim()) + ' clipped horizontally');
+    }
+    // Seats vs Seats + equal height
+    if (seats.length > 1) {
+      const hs = seats.map(s => s.bottom - s.top);
+      if (Math.max(...hs) - Math.min(...hs) > 2) {
+        issues.push('Seat cards have uneven heights: ' + JSON.stringify(hs));
+      }
+    }
     for (let i = 0; i < seats.length; i++) {
       for (let j = i + 1; j < seats.length; j++) {
         if (overlap(seats[i], seats[j])) issues.push(seats[i].name + ' overlaps ' + seats[j].name);
       }
       if (seats[i].left < -1 || seats[i].right > vw + 1) issues.push(seats[i].name + ' clipped horizontally');
     }
-    // Slots vs Seats, Coach, Hand, Viewport, and each other
+    // Hand cards: zero overlap with siblings, readable width >= 40px, rank corner unobstructed
+    const handCards = [...document.querySelectorAll('#player-hand .playing-card')].filter(vis);
+    const handRects = handCards.map((el, i) => pack(el, 'hand-' + i));
+    for (let i = 0; i < handRects.length; i++) {
+      const r = handRects[i];
+      if (r.right - r.left < 40) issues.push(r.name + ' too narrow (' + (r.right - r.left) + 'px)');
+      if (r.left < -1 || r.right > vw + 1 || r.bottom > vh + 1) issues.push(r.name + ' clipped outside viewport ' + JSON.stringify(r));
+      for (let j = i + 1; j < handRects.length; j++) {
+        if (overlap(r, handRects[j], 1)) issues.push(r.name + ' overlaps ' + handRects[j].name);
+      }
+      const badge = handCards[i].querySelector('.card-badge');
+      const tl = handCards[i].querySelector('.corner-tl');
+      if (vis(badge) && vis(tl) && overlap(badge.getBoundingClientRect(), tl.getBoundingClientRect(), 0.5)) {
+        issues.push(r.name + ' badge covers top-left rank');
+      }
+    }
+    // Slots vs Seats, Coach, Hand, Viewport, Badges, and each other
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
       if (s.left < -1 || s.right > vw + 1 || s.top < -1 || s.bottom > vh + 1) {
@@ -257,6 +289,18 @@ async function assertNoGameplayOverlap(cdp, label) {
       if (hand && overlap(s, hand)) issues.push(s.name + ' overlaps hand ' + JSON.stringify(hand));
       for (let j = i + 1; j < slots.length; j++) {
         if (overlap(s, slots[j], 4)) issues.push(s.name + ' overlaps ' + slots[j].name);
+      }
+      const slotEl = document.querySelector('#trick-slots .trick-slot.' + s.name);
+      const badge = slotEl?.querySelector('.card-badge');
+      const tl = slotEl?.querySelector('.corner-tl');
+      if (vis(badge) && vis(tl) && overlap(badge.getBoundingClientRect(), tl.getBoundingClientRect(), 0.5)) {
+        issues.push(s.name + ' badge covers top-left rank');
+      }
+      if (vis(badge)) {
+        const br = badge.getBoundingClientRect();
+        for (const seat of seats) {
+          if (overlap(br, seat, 0.5)) issues.push(s.name + ' badge overlaps ' + seat.name);
+        }
       }
     }
     return { vw, vh, seatsCount: seats.length, slotsCount: slots.length, issues, seats, slots, coach, hand };
@@ -497,6 +541,36 @@ async function runSuite() {
     assert(afterReload.handLen === beforeReload.handLen, `Hand length mismatch after reload: ${afterReload.handLen} vs ${beforeReload.handLen}`);
     await assertNoGameplayOverlap(cdp, 'Whist post-reload 390x664');
     console.log(`  ✓ Mid-hand mobile reload preserved Trick ${afterReload.trick} (${afterReload.handLen} cards in hand)`);
+
+    // Capture uncluttered Result Modal on mobile 390x664 and verify zero overflow
+    await cdp.eval(`(() => {
+      const app = window.__whistApp;
+      app.state.result = {
+        winningTeam: 1,
+        teamTricks: [3, 10],
+        seatTricks: [1, 5, 2, 5],
+        trickPoints: [0, 4],
+        honorsEnabled: false,
+        honorsCount: [2, 2],
+        honorPoints: [0, 0],
+        gameWonBy: -1,
+        rubberWonBy: -1,
+      };
+      app.lastAiAdaptation = {
+        adaptive: true, prev: 50, next: 41, delta: -9, usWon: false,
+        prevTier: app.getAiTier(50), nextTier: app.getAiTier(41),
+      };
+      app.renderResultModal();
+      app.openModal('result-modal');
+    })()`);
+    await sleep(220);
+    const resFit = await cdp.eval(`(() => {
+      const c = document.getElementById('result-card');
+      return { sh: c.scrollHeight, ch: c.clientHeight, sw: c.scrollWidth, cw: c.clientWidth };
+    })()`);
+    assert(resFit.sh <= resFit.ch + 2 && resFit.sw <= resFit.cw + 2, `Result modal overflow on 390x664: ${JSON.stringify(resFit)}`);
+    await cdp.shot('whist-mobile-result-664');
+    await cdp.eval(`window.__whistApp.closeModal('result-modal')`);
 
     // 6. Desktop 1440x900 compass preservation check
     console.log('\n[Test 6] Desktop 1440x900 compass layout preservation check...');

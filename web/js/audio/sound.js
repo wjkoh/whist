@@ -1,30 +1,72 @@
 // Mighty — 16-Bit Chiptune-Tactile Web Audio Synthesizer (Balatro-Style Arcade Juice)
 
+// Tiny 1-sample silent WAV for iOS Safari audio session unlock (allows Web Audio even in Silent Mode)
+const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.iosSessionPrimed = false;
   }
 
   setMuted(muted) {
     this.muted = !!muted;
   }
 
-  unlock() {
-    if (this.muted) return null;
+  primeIosAudioSession() {
+    if (typeof navigator !== 'undefined' && navigator.audioSession) {
+      try {
+        if (navigator.audioSession.type !== 'playback') {
+          navigator.audioSession.type = 'playback';
+        }
+      } catch {}
+    }
+    if (this.iosSessionPrimed || typeof Audio === 'undefined') return;
+    this.iosSessionPrimed = true;
+    try {
+      const a = new Audio(SILENT_WAV);
+      a.setAttribute('playsinline', '');
+      a.playsInline = true;
+      a.volume = 0.01;
+      const p = a.play();
+      if (p && typeof p.catch === 'function') p.catch(() => { this.iosSessionPrimed = false; });
+    } catch {
+      this.iosSessionPrimed = false;
+    }
+  }
+
+  getSharedContext() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       this.ctx = new AC();
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
     return this.ctx;
   }
 
+  unlock(fromGesture = false) {
+    if (fromGesture) this.primeIosAudioSession();
+    const ctx = this.getSharedContext();
+    if (!ctx) return null;
+    if (ctx.state !== 'running') {
+      ctx.resume().catch(() => {});
+      if (fromGesture) {
+        try {
+          const buf = ctx.createBuffer(1, 1, ctx.sampleRate || 22050);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          src.start(0);
+        } catch {}
+      }
+    }
+    return ctx;
+  }
+
   tone(freq, dur, { type = 'square', gain = 0.05, delay = 0, endFreq = null } = {}) {
-    const ctx = this.unlock();
+    if (this.muted) return;
+    const ctx = this.unlock(false);
     if (!ctx) return;
     const t0 = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
@@ -42,7 +84,8 @@ class SoundEngine {
   }
 
   noiseBurst(dur, { cutoff = 2200, gain = 0.065, delay = 0 } = {}) {
-    const ctx = this.unlock();
+    if (this.muted) return;
+    const ctx = this.unlock(false);
     if (!ctx) return;
     const sampleRate = ctx.sampleRate;
     const len = Math.max(1, Math.floor(sampleRate * dur));
