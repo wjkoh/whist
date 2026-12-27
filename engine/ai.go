@@ -1,0 +1,567 @@
+package engine
+
+import (
+	"math"
+	"math/rand/v2"
+	"sort"
+)
+
+type Difficulty string
+
+const (
+	DifficultyCasual Difficulty = "casual"
+	DifficultyClub   Difficulty = "club"
+	DifficultyMaster Difficulty = "master"
+)
+
+// BotProfile defines seat identity for the 4-player Whist table.
+// Seat 0 = You (South), Seat 1 = Junho (West), Seat 2 = Mina (North / Partner), Seat 3 = Taehyun (East).
+type BotProfile struct {
+	ID     int    `json:"id"`
+	NameEn string `json:"nameEn"`
+	NameKo string `json:"nameKo"`
+	SeatEn string `json:"seatEn"`
+	SeatKo string `json:"seatKo"`
+}
+
+var BotProfiles = [NumPlayers]BotProfile{
+	{ID: 0, NameEn: "You", NameKo: "나", SeatEn: "South", SeatKo: "남"},
+	{ID: 1, NameEn: "Junho", NameKo: "준호", SeatEn: "West", SeatKo: "서"},
+	{ID: 2, NameEn: "Mina", NameKo: "미나", SeatEn: "North", SeatKo: "북"},
+	{ID: 3, NameEn: "Taehyun", NameKo: "태현", SeatEn: "East", SeatKo: "동"},
+}
+
+// PlayDecision wraps a chosen card with Coach explanation metadata and win-rate estimate.
+type PlayDecision struct {
+	Card         Card           `json:"card"`
+	ReasonKey    string         `json:"reasonKey"`
+	ReasonParams map[string]any `json:"reasonParams,omitempty"`
+	WinRatePct   int            `json:"winRatePct"`
+}
+
+// SelectTacticalCard applies classic English Whist partnership heuristics:
+// 4th-best longest suit lead, top of touching honors, draw trumps with length,
+// 2nd-hand low, 3rd-hand high, 4th-hand cheapest win, and ruffing voids without over-ruffing partner.
+func SelectTacticalCard(state *State, player int, belief *BeliefState, rng *rand.Rand, noise float64) Card {
+	leg := AnalyzeHandLegality(state, player)
+	moves := leg.LegalCards
+	if len(moves) == 1 {
+		return moves[0]
+	}
+
+	trump := state.TrumpSuit
+	hand := state.Hands[player]
+	partner := PartnerOf(player)
+	seatPos := len(state.CurrentTrick) // 0=lead, 1=2nd, 2=3rd, 3=4th
+
+	var suitCards [4][]Card
+	for _, c := range hand {
+		suitCards[c.Suit()] = append(suitCards[c.Suit()], c)
+	}
+	for s := 0; s < 4; s++ {
+		sort.Slice(suitCards[s], func(i, j int) bool { return suitCards[s][i].Rank() > suitCards[s][j].Rank() })
+	}
+
+	higherOut := func(c Card) int {
+		s := c.Suit()
+		cnt := 0
+		for r := c.Rank() + 1; r <= RankA; r++ {
+			hc := MakeCard(s, r)
+			if !belief.Played[hc] && !ContainsCard(hand, hc) {
+				cnt++
+			}
+		}
+		return cnt
+	}
+
+	isMaster := func(c Card) bool {
+		return higherOut(c) == 0
+	}
+
+	unseenTrumps := belief.RemainingSuit[trump]
+	ownTrumps := len(suitCards[trump])
+
+	bestCard := moves[0]
+	bestScore := -1e9
+
+	if seatPos == 0 {
+		// LEADING A TRICK
+		for _, c := range moves {
+			s := c.Suit()
+			r := c.Rank()
+			sc := 0.0
+			scLen := len(suitCards[s])
+
+			if s == trump {
+				if ownTrumps >= 5 && unseenTrumps > 0 {
+					// Draw enemy trumps aggressively when holding 5+ trumps
+					if isMaster(c) {
+						sc += 26
+					} else {
+						sc += 18 - float64(r)*0.3
+					}
+				} else if ownTrumps >= 4 && unseenTrumps > 0 && isMaster(c) {
+					sc += 16
+				} else if unseenTrumps == 0 {
+					sc -= 12
+				} else {
+					sc -= 8
+				}
+			} else {
+				enemyVoid := false
+				partnerVoid := belief.Voids[partner][s]
+				for p := 0; p < NumPlayers; p++ {
+					if TeamOf(p) != TeamOf(player) && belief.Voids[p][s] {
+						enemyVoid = true
+					}
+				}
+
+				// Cash sure masters when opponents aren't known void with trumps out
+				if isMaster(c) && !(enemyVoid && unseenTrumps > 0) {
+					sc += 24
+				} else if scLen >= 2 && suitCards[s][0] == c && suitCards[s][1].Rank() == r-1 && r >= RankJ {
+					// Top of touching honors (K from K-Q, Q from Q-J, J from J-10)
+					sc += 17 + float64(r)*0.3
+				} else if s == belief.PartnerLead && !(enemyVoid && unseenTrumps > 0) {
+					// Return partner's suit!
+					sc += 15 + float64(r)*0.2
+				} else if partnerVoid && unseenTrumps > 0 && !enemyVoid && !c.IsHonor() {
+					// Give partner a ruff
+					sc += 16 - float64(r)*0.3
+				} else if scLen >= 4 {
+					// Classic Whist 4th-best from longest plain suit
+					fourthBest := suitCards[s][3]
+					if c == fourthBest {
+						sc += 14 + float64(scLen)*1.2
+					} else if !c.IsHonor() {
+						sc += 8 - float64(r)*0.2
+					} else {
+						// Avoid breaking tenaces (A-Q, K-J)
+						sc += 2 - float64(r)*0.4
+					}
+				} else {
+					// Short plain suit: lead low trash rather than unprotected King/Queen
+					if r == RankK || r == RankQ {
+						sc -= 6
+					} else {
+						sc += 6 - float64(r)*0.35
+					}
+				}
+				if enemyVoid && unseenTrumps > 0 {
+					sc -= 14
+				}
+			}
+
+			if noise > 0 {
+				sc += (rng.Float64() - 0.5) * noise
+			}
+			if sc > bestScore {
+				bestScore = sc
+				bestCard = c
+			}
+		}
+		return bestCard
+	}
+
+	// FOLLOWING (2nd, 3rd, or 4th seat)
+	leadSuit := state.TrickLeadSuit
+	curWinIdx := ResolveTrickWinnerIndex(state.CurrentTrick, trump, leadSuit)
+	curWinner := state.CurrentTrick[curWinIdx].Player
+	curWinCard := state.CurrentTrick[curWinIdx].Card
+	partnerWinning := curWinner == partner
+	canFollow := moves[0].Suit() == leadSuit
+
+	hyp := make([]TrickPlay, len(state.CurrentTrick)+1)
+	copy(hyp, state.CurrentTrick)
+
+	for _, c := range moves {
+		hyp[len(hyp)-1] = TrickPlay{Player: player, Card: c}
+		weTake := ResolveTrickWinnerIndex(hyp, trump, leadSuit) == len(hyp)-1
+		r := c.Rank()
+		sc := 0.0
+
+		if canFollow {
+			if seatPos == 3 {
+				// 4th hand: win as cheaply as possible if opponent is winning; duck low if partner already won!
+				if partnerWinning {
+					sc += 22 - float64(r)*1.4
+				} else if weTake {
+					sc += 34 - float64(r)*1.2
+				} else {
+					sc += 8 - float64(r)*1.5
+				}
+			} else if seatPos == 2 {
+				// 3rd hand: high if partner isn't securely winning; duck low if partner played a master or trump!
+				partnerSolid := partnerWinning && (curWinCard.Suit() == trump || isMaster(curWinCard) || curWinCard.Rank() >= RankK)
+				if partnerSolid {
+					sc += 22 - float64(r)*1.4
+				} else if weTake {
+					// Third hand high (prefer cheapest of touching equals to save higher card)
+					sc += 26 + float64(r)*0.4
+					// Bonus if c is bottom of an equal sequence with higher card in hand
+					if ContainsCard(hand, MakeCard(c.Suit(), r+1)) {
+						sc += 3.5
+					}
+				} else {
+					sc += 8 - float64(r)*1.4
+				}
+			} else {
+				// 2nd hand: low by default; cover an honor with an honor or take sure master if needed
+				leadCard := state.CurrentTrick[0].Card
+				if leadCard.IsHonor() && weTake && r > leadCard.Rank() && r <= leadCard.Rank()+2 {
+					sc += 18 - float64(r)*0.4
+				} else if !weTake {
+					sc += 16 - float64(r)*1.3
+				} else {
+					sc += 14 - float64(r)*1.0
+				}
+			}
+		} else {
+			// VOID IN LED SUIT: ruff with low trump or discard worthless card from weak plain suit
+			if c.Suit() == trump {
+				partnerSolid := partnerWinning && (seatPos == 3 || curWinCard.Suit() == trump || isMaster(curWinCard))
+				if partnerSolid {
+					// Never waste a trump over partner's winning card!
+					sc -= 26 + float64(r)*1.2
+				} else if weTake {
+					// Ruff as cheaply as possible
+					sc += 28 - float64(r)*1.1
+				} else {
+					// Never under-ruff uselessly
+					sc -= 32 + float64(r)*1.0
+				}
+			} else {
+				// Discard lowest card from weakest non-master suit
+				sc += 12 - float64(r)*1.5
+				if isMaster(c) {
+					sc -= 18
+				}
+				if len(suitCards[c.Suit()]) == 1 && !c.IsHonor() {
+					// Creating a clean void for future ruffing!
+					sc += 4.5
+				}
+			}
+		}
+
+		if noise > 0 {
+			sc += (rng.Float64() - 0.5) * noise
+		}
+		if sc > bestScore {
+			bestScore = sc
+			bestCard = c
+		}
+	}
+
+	return bestCard
+}
+
+// ---------------------------------------------------------------------------
+// BELIEF-CONSISTENT DETERMINIZED PIMC SEARCH (ZERO CHEATING)
+// ---------------------------------------------------------------------------
+
+type worldSlot struct {
+	player int
+	need   int
+	cards  []Card
+}
+
+func sampleDeterminizedWorld(state *State, viewer int, belief *BeliefState, rng *rand.Rand) *State {
+	sim := state.Clone()
+	slots := make([]worldSlot, 0, NumPlayers-1)
+	for p := 0; p < NumPlayers; p++ {
+		if p == viewer {
+			continue
+		}
+		slots = append(slots, worldSlot{
+			player: p,
+			need:   len(state.Hands[p]),
+			cards:  make([]Card, 0, len(state.Hands[p])),
+		})
+	}
+
+	// Pin publicly known Dealer TurnUpCard if still unplayed and not in viewer's hand!
+	if belief.KnownDealerC >= 0 {
+		for i := range slots {
+			if slots[i].player == state.Dealer && slots[i].need > 0 {
+				slots[i].cards = append(slots[i].cards, belief.KnownDealerC)
+				slots[i].need--
+				break
+			}
+		}
+	}
+
+	pool := make([]Card, len(belief.UnseenCards))
+	copy(pool, belief.UnseenCards)
+	for i := len(pool) - 1; i > 0; i-- {
+		j := rng.IntN(i + 1)
+		pool[i], pool[j] = pool[j], pool[i]
+	}
+
+	// Place most-constrained suits first so inferred voids satisfy cleanly.
+	sort.SliceStable(pool, func(i, j int) bool {
+		vi, vj := 0, 0
+		si, sj := pool[i].Suit(), pool[j].Suit()
+		for p := 0; p < NumPlayers; p++ {
+			if belief.Voids[p][si] {
+				vi++
+			}
+			if belief.Voids[p][sj] {
+				vj++
+			}
+		}
+		return vi > vj
+	})
+
+	eligible := make([]int, 0, len(slots))
+	for _, card := range pool {
+		eligible = eligible[:0]
+		s := card.Suit()
+		for i := range slots {
+			if slots[i].need > 0 && !belief.Voids[slots[i].player][s] {
+				eligible = append(eligible, i)
+			}
+		}
+		if len(eligible) == 0 {
+			for i := range slots {
+				if slots[i].need > 0 {
+					eligible = append(eligible, i)
+				}
+			}
+		}
+		totalNeed := 0
+		for _, idx := range eligible {
+			totalNeed += slots[idx].need
+		}
+		pick := rng.IntN(totalNeed)
+		chosen := eligible[len(eligible)-1]
+		for _, idx := range eligible {
+			pick -= slots[idx].need
+			if pick < 0 {
+				chosen = idx
+				break
+			}
+		}
+		slots[chosen].cards = append(slots[chosen].cards, card)
+		slots[chosen].need--
+	}
+
+	for _, sl := range slots {
+		sim.Hands[sl.player] = sl.cards
+	}
+	return sim
+}
+
+func rolloutWorldToEnd(sim *State, rng *rand.Rand) [2]int {
+	var played [DeckSize]bool
+	var rem [4]int
+	for s := 0; s < 4; s++ {
+		rem[s] = 13
+	}
+	for _, tr := range sim.CompletedTricks {
+		for _, pl := range tr.Plays {
+			played[pl.Card] = true
+			rem[pl.Card.Suit()]--
+		}
+	}
+	for _, pl := range sim.CurrentTrick {
+		played[pl.Card] = true
+		rem[pl.Card.Suit()]--
+	}
+
+	var light BeliefState
+	light.Trump = sim.TrumpSuit
+	light.Dealer = sim.Dealer
+	light.KnownDealerC = NoCard
+	light.PartnerLead = -1
+	light.Played = played
+	light.RemainingSuit = rem
+
+	for sim.Phase == PhasePlaying {
+		p := sim.CurrentPlayer
+		light.Viewer = p
+		light.Partner = PartnerOf(p)
+		c := SelectTacticalCard(sim, p, &light, rng, 0)
+		light.Played[c] = true
+		light.RemainingSuit[c.Suit()]--
+		applyPlayInPlace(sim, p, c, false)
+	}
+	return sim.TricksWonByTeam
+}
+
+// pruneEquivalentMoves collapses adjacent cards of the same suit with no intervening unseen cards.
+func pruneEquivalentMoves(moves []Card, played *[DeckSize]bool) []Card {
+	if len(moves) <= 4 {
+		return moves
+	}
+	sorted := make([]Card, len(moves))
+	copy(sorted, moves)
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].Suit() != sorted[j].Suit() {
+			return sorted[i].Suit() < sorted[j].Suit()
+		}
+		return sorted[i].Rank() < sorted[j].Rank()
+	})
+
+	kept := make([]Card, 0, len(sorted))
+	for i, c := range sorted {
+		if i == 0 || sorted[i-1].Suit() != c.Suit() {
+			kept = append(kept, c)
+			continue
+		}
+		prev := sorted[i-1]
+		// Check if any unplayed card exists strictly between prev and c
+		unplayedBetween := false
+		for r := prev.Rank() + 1; r < c.Rank(); r++ {
+			if !played[MakeCard(c.Suit(), r)] {
+				unplayedBetween = true
+				break
+			}
+		}
+		if unplayedBetween {
+			kept = append(kept, c)
+		}
+	}
+	return kept
+}
+
+// ChoosePlayCard selects the optimal card for player using Casual heuristics or Club/Master PIMC search.
+func ChoosePlayCard(state *State, player int, diff Difficulty, rng *rand.Rand) PlayDecision {
+	leg := AnalyzeHandLegality(state, player)
+	if len(leg.LegalCards) == 0 {
+		return PlayDecision{Card: NoCard, ReasonKey: "coach_general", WinRatePct: -1}
+	}
+	if len(leg.LegalCards) == 1 {
+		return PlayDecision{
+			Card:         leg.LegalCards[0],
+			ReasonKey:    "coach_forced",
+			ReasonParams: map[string]any{"card": int(leg.LegalCards[0])},
+			WinRatePct:   -1,
+		}
+	}
+
+	belief := BuildBelief(state, player)
+
+	if diff == DifficultyCasual {
+		c := SelectTacticalCard(state, player, &belief, rng, 7.0)
+		return annotatePlayDecision(state, player, c, &belief, -1)
+	}
+
+	candidates := pruneEquivalentMoves(leg.LegalCards, &belief.Played)
+	if len(candidates) == 1 {
+		return annotatePlayDecision(state, player, candidates[0], &belief, -1)
+	}
+
+	baseWorlds := 36
+	if diff == DifficultyMaster {
+		baseWorlds = 80
+	}
+	worlds := baseWorlds
+	if state.TrickNumber >= 8 {
+		worlds = int(float64(baseWorlds) * 1.3)
+	} else if state.TrickNumber <= 4 {
+		worlds = int(float64(baseWorlds) * 0.85)
+	}
+
+	sampled := make([]*State, worlds)
+	for w := 0; w < worlds; w++ {
+		sampled[w] = sampleDeterminizedWorld(state, player, &belief, rng)
+	}
+
+	myTeam := TeamOf(player)
+	bestCard := candidates[0]
+	bestVal := -1e9
+	bestWinRate := 50
+
+	for _, cand := range candidates {
+		totalUtil := 0.0
+		wins := 0
+		for w := 0; w < worlds; w++ {
+			sim := sampled[w].Clone()
+			applyPlayInPlace(sim, player, cand, false)
+			var tricks [2]int
+			if sim.Phase == PhasePlaying {
+				tricks = rolloutWorldToEnd(sim, rng)
+			} else {
+				tricks = sim.TricksWonByTeam
+			}
+			myTricks := tricks[myTeam]
+			if myTricks >= 7 {
+				wins++
+				totalUtil += 30.0 + float64(myTricks-BookSize)*10.0
+			} else {
+				totalUtil += -30.0 - float64(BookSize-myTricks+1)*10.0
+			}
+		}
+		avgUtil := totalUtil / float64(worlds)
+		if avgUtil > bestVal {
+			bestVal = avgUtil
+			bestCard = cand
+			bestWinRate = int(math.Round(float64(wins) * 100.0 / float64(worlds)))
+		}
+	}
+
+	return annotatePlayDecision(state, player, bestCard, &belief, bestWinRate)
+}
+
+func annotatePlayDecision(state *State, player int, c Card, belief *BeliefState, winRate int) PlayDecision {
+	trump := state.TrumpSuit
+	seatPos := len(state.CurrentTrick)
+	partner := PartnerOf(player)
+	params := map[string]any{"card": int(c), "suit": int(c.Suit())}
+	key := "coach_general"
+
+	if seatPos == 0 {
+		if c.Suit() == trump {
+			key = "coach_lead_trump_draw"
+		} else {
+			higher := 0
+			for r := c.Rank() + 1; r <= RankA; r++ {
+				hc := MakeCard(c.Suit(), r)
+				if !belief.Played[hc] && !ContainsCard(state.Hands[player], hc) {
+					higher++
+				}
+			}
+			if higher == 0 {
+				key = "coach_lead_master"
+			} else if c.Suit() == belief.PartnerLead {
+				key = "coach_lead_return_partner"
+			} else if c.IsHonor() {
+				key = "coach_lead_top_honor"
+			} else {
+				key = "coach_lead_long_suit"
+			}
+		}
+	} else {
+		hyp := make([]TrickPlay, len(state.CurrentTrick)+1)
+		copy(hyp, state.CurrentTrick)
+		hyp[len(hyp)-1] = TrickPlay{Player: player, Card: c}
+		weTake := ResolveTrickWinnerIndex(hyp, trump, state.TrickLeadSuit) == len(hyp)-1
+		curWinIdx := ResolveTrickWinnerIndex(state.CurrentTrick, trump, state.TrickLeadSuit)
+		partnerWinning := state.CurrentTrick[curWinIdx].Player == partner
+
+		if weTake {
+			if c.Suit() == trump && state.TrickLeadSuit != trump {
+				key = "coach_ruff"
+			} else if seatPos == 3 {
+				key = "coach_fourth_win_cheap"
+			} else if seatPos == 2 {
+				key = "coach_third_high"
+			} else {
+				key = "coach_win_trick"
+			}
+		} else if partnerWinning {
+			key = "coach_partner_winning"
+		} else if c.Suit() == state.TrickLeadSuit && seatPos == 1 {
+			key = "coach_second_low"
+		} else {
+			key = "coach_discard"
+		}
+	}
+
+	return PlayDecision{
+		Card:         c,
+		ReasonKey:    key,
+		ReasonParams: params,
+		WinRatePct:   winRate,
+	}
+}

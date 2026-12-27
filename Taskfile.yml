@@ -1,0 +1,61 @@
+version: '3'
+
+tasks:
+  fmt:
+    desc: Format Go source files
+    cmds:
+      - gofmt -w .
+
+  test:
+    desc: Run go vet and race-enabled Go unit tests
+    cmds:
+      - go vet ./...
+      - go test -race -count=1 ./...
+
+  test:e2e:
+    desc: Run real-world headless Chrome human-play E2E tests against compiled WASM app
+    deps: ["build:wasm"]
+    cmds:
+      - node ./e2e/play_e2e.mjs
+
+  sim:
+    desc: Run multi-core Go AI self-play benchmark
+    vars:
+      GAMES: '{{.GAMES | default "200"}}'
+    cmds:
+      - go run ./cmd/whist-sim -games {{.GAMES}}
+
+  build:wasm:
+    desc: Compile Go engine to web/whist.wasm and copy matching wasm_exec.js
+    cmds:
+      - GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o ./web/whist.wasm ./cmd/whist-wasm
+      - |
+        GOROOT="$(go env GOROOT)"
+        if [ -f "$GOROOT/lib/wasm/wasm_exec.js" ]; then
+          cp -f "$GOROOT/lib/wasm/wasm_exec.js" ./web/wasm_exec.js
+        elif [ -f "$GOROOT/misc/wasm/wasm_exec.js" ]; then
+          cp -f "$GOROOT/misc/wasm/wasm_exec.js" ./web/wasm_exec.js
+        else
+          echo "Error: wasm_exec.js not found in $GOROOT" >&2
+          exit 1
+        fi
+
+  build:
+    desc: Run Go tests and compile WebAssembly engine plus simulation CLI
+    deps: [test, "build:wasm"]
+    cmds:
+      - mkdir -p bin
+      - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./bin/whist-sim ./cmd/whist-sim
+
+  dev:
+    desc: Build WASM and serve web/ locally on http://localhost:8091
+    deps: ["build:wasm"]
+    cmds:
+      - python3 -m http.server 8091 --bind 127.0.0.1 --directory web
+
+  check:nix:
+    desc: Verify flake.nix and sandboxed Nix build stay in sync with go.mod
+    cmds:
+      - nix flake check --no-build
+      - nix build --no-link
+      - nix run . -- -version

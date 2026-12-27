@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+staged=$(git diff --cached --name-only)
+if ! echo "$staged" | grep -Eq '^(go\.mod|go\.sum|flake\.nix|flake\.lock)$'; then
+  exit 0
+fi
+
+if ! command -v nix >/dev/null 2>&1; then
+  echo "pre-commit: nix not found; skipping Nix flake drift check."
+  exit 0
+fi
+
+echo "pre-commit: verifying Nix flake and sandboxed build..."
+nix flake check --no-build
+nix build --no-link

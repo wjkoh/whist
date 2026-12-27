@@ -1,0 +1,1184 @@
+// Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
+
+import { TableGL } from './webgl/table-gl.js';
+import { sound } from './audio/sound.js';
+import {
+  SUIT_HEARTS,
+  SUIT_SYMBOLS,
+  cardSuit,
+  formatCardText,
+  createCardElement,
+} from './ui/cards-svg.js';
+import { GuideController, renderCardTracker } from './ui/guide.js';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js';
+
+const STORAGE_KEY = 'whist_prefs_v1';
+const SEAT_AVATARS = [
+  null,
+  './assets/avatar-junho-px.png',   // Seat 1: West (Opponent)
+  './assets/avatar-mina-px.png',    // Seat 2: North (Partner)
+  './assets/avatar-taehyun-px.png', // Seat 3: East (Opponent)
+];
+const SEAT_GL_COORDS = [
+  [0.5, 0.84],
+  [0.14, 0.50],
+  [0.5, 0.14],
+  [0.86, 0.50],
+];
+const PACE_MS = {
+  relaxed: { play: 760, trickPause: 1650 },
+  normal:  { play: 500, trickPause: 1200 },
+  brisk:   { play: 260, trickPause: 720 },
+};
+
+// ==================== WASM WORKER RPC CLIENT ====================
+class WasmEngineClient {
+  constructor() {
+    this.worker = new Worker('./js/wasm-worker.js');
+    this.nextId = 1;
+    this.pending = new Map();
+    this.readyPromise = new Promise((resolve, reject) => {
+      this._resolveReady = resolve;
+      this._rejectReady = reject;
+    });
+
+    this.worker.onmessage = (e) => {
+      const msg = e.data;
+      if (msg.type === 'ready') {
+        this._resolveReady();
+        return;
+      }
+      if (msg.type === 'fatal') {
+        this._rejectReady(new Error(msg.error || 'WASM fatal error'));
+        return;
+      }
+      const entry = this.pending.get(msg.id);
+      if (entry) {
+        this.pending.delete(msg.id);
+        entry.resolve(msg);
+      }
+    };
+    this.worker.onerror = (err) => {
+      this._rejectReady(new Error(err.message || 'Worker error'));
+    };
+  }
+
+  async waitReady() {
+    return this.readyPromise;
+  }
+
+  async call(req) {
+    const id = this.nextId++;
+    const msg = await new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.worker.postMessage({ id, req });
+    });
+    if (!msg.resp || !msg.resp.ok) {
+      throw new Error(msg.resp?.error || 'Go engine error');
+    }
+    return msg.resp;
+  }
+}
+
+// ==================== APPLICATION CONTROLLER ====================
+class WhistApp {
+  constructor() {
+    this.prefs = this.loadPrefs();
+    this.engine = new WasmEngineClient();
+    this.tableGL = new TableGL(document.getElementById('table-canvas'));
+
+    this.state = null;
+    this.legal = { legalCards: [], reasons: {} };
+    this.tutorialMode = false;
+    this.botBusy = false;
+    this.trickFreeze = null;
+    this.runToken = 0;
+    this.coachHighlightCard = -1;
+    this.seatBubbles = ['', '', '', ''];
+    this.bannerTimer = 0;
+
+    this.guide = new GuideController(
+      document.getElementById('guide-modal'),
+      document.getElementById('guide-body'),
+      document.getElementById('guide-tabs'),
+      {
+        getLang: () => this.prefs.lang,
+        getFourColor: () => this.prefs.fourColor,
+        onStartTutorial: () => this.startTutorial(),
+        onClose: () => {
+          if (!document.getElementById('welcome-modal').classList.contains('open')) {
+            this.advanceBotsIfNeeded();
+          }
+        },
+      }
+    );
+
+    this.renderWelcomeCardArt();
+    this.bindUI();
+    this.applyPrefsToUI();
+    this.boot();
+  }
+
+  loadPrefs() {
+    const defaults = {
+      lang: 'en',
+      difficulty: 'club',
+      fourColor: false,
+      showBadges: true,
+      showHints: true,
+      crtOn: false,
+      soundOn: true,
+      speed: 'normal',
+      hasVisited: false,
+      roundNumber: 1,
+      dealer: 3, // So Seat 0 leads Hand 1 by default!
+      match: {
+        gameGoal: 5,
+        honorsEnabled: false,
+        points: [0, 0],
+        games: [0, 0],
+        rubbers: [0, 0],
+      },
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      return {
+        ...defaults,
+        ...saved,
+        match: { ...defaults.match, ...(saved.match || {}) },
+      };
+    } catch {
+      return defaults;
+    }
+  }
+
+  savePrefs() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.prefs));
+    } catch {}
+  }
+
+  renderWelcomeCardArt() {
+    const slot = document.getElementById('welcome-front-card');
+    if (!slot) return;
+    slot.innerHTML = '';
+    slot.appendChild(
+      createCardElement(SUIT_HEARTS * 13 + 12, {
+        trump: SUIT_HEARTS,
+        showBadges: false,
+        fourColor: this.prefs.fourColor,
+        lang: this.prefs.lang,
+        size: 'hand',
+      })
+    );
+  }
+
+  async boot() {
+    try {
+      await this.engine.waitReady();
+      document.getElementById('loading-overlay').classList.add('fade-out');
+
+      await this.startNewRound({ silent: true, pauseBots: !this.prefs.hasVisited });
+      if (!this.prefs.hasVisited) {
+        this.openModal('welcome-modal');
+      } else {
+        this.advanceBotsIfNeeded();
+      }
+    } catch (err) {
+      document.getElementById('loading-text').textContent = `Engine error: ${err.message}`;
+    }
+  }
+
+  bindUI() {
+    window.addEventListener('resize', () => this.tableGL.resize());
+    window.addEventListener('pointermove', (e) => {
+      this.tableGL.setPointer(e.clientX / Math.max(window.innerWidth, 1), e.clientY / Math.max(window.innerHeight, 1));
+    });
+
+    document.getElementById('btn-brand').addEventListener('click', () => this.openModal('welcome-modal'));
+    document.getElementById('btn-guide').addEventListener('click', () => this.guide.open('basics'));
+    document.getElementById('btn-guide-close').addEventListener('click', () => this.guide.close());
+    document.getElementById('btn-tracker').addEventListener('click', () => this.toggleTracker());
+    document.getElementById('btn-coach').addEventListener('click', () => this.requestCoachHint());
+    document.getElementById('btn-coach-close').addEventListener('click', () => this.hideCoach());
+    document.getElementById('btn-lang').addEventListener('click', () => {
+      this.setLanguage(this.prefs.lang === 'en' ? 'ko' : 'en');
+    });
+    document.getElementById('btn-mute').addEventListener('click', () => {
+      this.prefs.soundOn = !this.prefs.soundOn;
+      sound.setMuted(!this.prefs.soundOn);
+      this.savePrefs();
+      this.applyPrefsToUI();
+    });
+    document.getElementById('btn-settings').addEventListener('click', () => this.openModal('settings-modal'));
+    document.getElementById('btn-settings-close').addEventListener('click', () => this.closeModal('settings-modal'));
+
+    document.querySelectorAll('[data-set-lang]').forEach((b) => {
+      b.addEventListener('click', () => this.setLanguage(b.dataset.setLang));
+    });
+    document.querySelectorAll('#welcome-diff-seg button, #settings-diff-seg button').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.prefs.difficulty = b.dataset.diff;
+        this.savePrefs();
+        this.applyPrefsToUI();
+      });
+    });
+
+    document.getElementById('btn-start-tutorial').addEventListener('click', () => {
+      this.prefs.hasVisited = true;
+      this.savePrefs();
+      this.closeModal('welcome-modal');
+      this.startTutorial();
+    });
+    document.getElementById('btn-start-quick').addEventListener('click', () => {
+      this.prefs.hasVisited = true;
+      this.savePrefs();
+      this.closeModal('welcome-modal');
+      this.tutorialMode = false;
+      this.updateTutorialBanner();
+      this.advanceBotsIfNeeded();
+    });
+    document.getElementById('btn-start-guide').addEventListener('click', () => {
+      this.prefs.hasVisited = true;
+      this.savePrefs();
+      this.closeModal('welcome-modal');
+      this.guide.open('basics');
+    });
+
+    document.getElementById('btn-tut-exit').addEventListener('click', () => {
+      this.tutorialMode = false;
+      this.updateTutorialBanner();
+      this.startNewRound();
+    });
+
+    // Settings
+    document.querySelectorAll('#settings-lang-seg button').forEach((b) => {
+      b.addEventListener('click', () => this.setLanguage(b.dataset.lang));
+    });
+    document.querySelectorAll('#settings-speed-seg button').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.prefs.speed = b.dataset.speed;
+        this.savePrefs();
+        this.applyPrefsToUI();
+      });
+    });
+    document.querySelectorAll('#settings-goal-seg button').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.prefs.match.gameGoal = Number(b.dataset.goal);
+        if (this.state) this.state.match.gameGoal = this.prefs.match.gameGoal;
+        this.savePrefs();
+        this.applyPrefsToUI();
+        this.render();
+      });
+    });
+    document.getElementById('chk-honors').addEventListener('change', (e) => {
+      this.prefs.match.honorsEnabled = e.target.checked;
+      if (this.state) this.state.match.honorsEnabled = e.target.checked;
+      this.savePrefs();
+    });
+    document.getElementById('chk-four-color').addEventListener('change', (e) => {
+      this.prefs.fourColor = e.target.checked;
+      this.savePrefs();
+      this.renderWelcomeCardArt();
+      this.render();
+    });
+    document.getElementById('chk-badges').addEventListener('change', (e) => {
+      this.prefs.showBadges = e.target.checked;
+      this.savePrefs();
+      this.render();
+    });
+    document.getElementById('chk-hints').addEventListener('change', (e) => {
+      this.prefs.showHints = e.target.checked;
+      this.savePrefs();
+      this.render();
+    });
+    document.getElementById('chk-crt').addEventListener('change', (e) => {
+      this.prefs.crtOn = e.target.checked;
+      this.tableGL.setCrt(this.prefs.crtOn);
+      this.savePrefs();
+    });
+    document.getElementById('chk-sound').addEventListener('change', (e) => {
+      this.prefs.soundOn = e.target.checked;
+      sound.setMuted(!this.prefs.soundOn);
+      this.savePrefs();
+      this.applyPrefsToUI();
+    });
+    document.getElementById('btn-settings-tutorial').addEventListener('click', () => {
+      this.closeModal('settings-modal');
+      this.startTutorial();
+    });
+    document.getElementById('btn-settings-new-hand').addEventListener('click', () => {
+      this.closeModal('settings-modal');
+      this.tutorialMode = false;
+      this.startNewRound();
+    });
+    document.getElementById('btn-settings-reset').addEventListener('click', () => {
+      this.prefs.roundNumber = 1;
+      this.prefs.dealer = 3;
+      this.prefs.match.points = [0, 0];
+      this.prefs.match.games = [0, 0];
+      this.prefs.match.rubbers = [0, 0];
+      this.savePrefs();
+      this.closeModal('settings-modal');
+      this.tutorialMode = false;
+      this.startNewRound();
+    });
+
+    const guideEl = document.getElementById('guide-modal');
+    guideEl.addEventListener('click', (e) => {
+      if (e.target === guideEl) this.guide.close();
+    });
+    const settingsEl = document.getElementById('settings-modal');
+    settingsEl.addEventListener('click', (e) => {
+      if (e.target === settingsEl) this.closeModal('settings-modal');
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        this.guide.close();
+        this.closeModal('settings-modal');
+        this.hideCoach();
+      }
+    });
+  }
+
+  openModal(id) {
+    document.getElementById(id).classList.add('open');
+  }
+
+  closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+
+  setLanguage(lang) {
+    this.prefs.lang = lang === 'ko' ? 'ko' : 'en';
+    document.documentElement.lang = this.prefs.lang;
+    this.savePrefs();
+    this.hideCoach();
+    this.clearBanner();
+    this.applyPrefsToUI();
+    if (this.guide.isOpen()) this.guide.render();
+    if (document.getElementById('result-modal').classList.contains('open')) {
+      this.renderResultModal();
+    }
+    this.render();
+  }
+
+  applyPrefsToUI() {
+    const L = this.prefs.lang;
+    sound.setMuted(!this.prefs.soundOn);
+    this.tableGL.setCrt(!!this.prefs.crtOn);
+
+    document.getElementById('loading-text').textContent = t(L, 'loadingWasm');
+    document.getElementById('btn-brand').title = t(L, 'titleBrand');
+    document.getElementById('lbl-coach').textContent = t(L, 'btnCoach');
+    document.getElementById('lbl-tracker').textContent = t(L, 'btnTracker');
+    document.getElementById('lbl-guide').textContent = t(L, 'btnGuide');
+    const langBtn = document.getElementById('btn-lang');
+    langBtn.textContent = L === 'en' ? '한국어' : 'English';
+    langBtn.title = t(L, 'titleLang');
+
+    const icoSoundOn = `<svg class="px-svg" viewBox="0 0 14 14" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="5" width="3" height="4" fill="currentColor"/><rect x="4" y="4" width="1" height="6" fill="currentColor"/><rect x="5" y="3" width="1" height="8" fill="currentColor"/><rect x="6" y="2" width="2" height="10" fill="currentColor"/><rect x="9" y="5" width="1" height="4" fill="currentColor"/><rect x="11" y="3" width="1" height="2" fill="currentColor"/><rect x="12" y="5" width="1" height="4" fill="currentColor"/><rect x="11" y="9" width="1" height="2" fill="currentColor"/></svg>`;
+    const icoSoundOff = `<svg class="px-svg" viewBox="0 0 14 14" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="5" width="3" height="4" fill="currentColor"/><rect x="4" y="4" width="1" height="6" fill="currentColor"/><rect x="5" y="3" width="1" height="8" fill="currentColor"/><rect x="6" y="2" width="2" height="10" fill="currentColor"/><rect x="9" y="5" width="1" height="1" fill="#fe5f55"/><rect x="10" y="6" width="1" height="2" fill="#fe5f55"/><rect x="11" y="5" width="1" height="1" fill="#fe5f55"/><rect x="9" y="8" width="1" height="1" fill="#fe5f55"/><rect x="11" y="8" width="1" height="1" fill="#fe5f55"/></svg>`;
+    const muteBtn = document.getElementById('btn-mute');
+    muteBtn.innerHTML = this.prefs.soundOn ? icoSoundOn : icoSoundOff;
+    muteBtn.title = t(L, 'titleSound');
+    muteBtn.setAttribute('aria-label', t(L, 'titleSound'));
+    const settingsBtn = document.getElementById('btn-settings');
+    settingsBtn.title = t(L, 'titleSettings');
+    settingsBtn.setAttribute('aria-label', t(L, 'titleSettings'));
+
+    document.getElementById('w-eyebrow').textContent = t(L, 'welcomeEyebrow');
+    document.getElementById('w-title').textContent = t(L, 'welcomeTitle');
+    document.getElementById('w-lead').textContent = t(L, 'welcomeLead');
+    document.getElementById('w-diff-label').textContent = t(L, 'welcomeDifficulty');
+    document.getElementById('w-c1-title').textContent = t(L, 'welcomeCard1Title');
+    document.getElementById('w-c1-desc').textContent = t(L, 'welcomeCard1Desc');
+    document.getElementById('w-c2-title').textContent = t(L, 'welcomeCard2Title');
+    document.getElementById('w-c2-desc').textContent = t(L, 'welcomeCard2Desc');
+    document.getElementById('w-c3-title').textContent = t(L, 'welcomeCard3Title');
+    document.getElementById('w-c3-desc').textContent = t(L, 'welcomeCard3Desc');
+
+    document.querySelectorAll('[data-set-lang]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.setLang === L);
+    });
+
+    const diffNames = { casual: t(L, 'diffCasual'), club: t(L, 'diffClub'), master: t(L, 'diffMaster') };
+    document.querySelectorAll('#welcome-diff-seg button, #settings-diff-seg button').forEach((b) => {
+      b.textContent = diffNames[b.dataset.diff];
+      b.classList.toggle('active', b.dataset.diff === this.prefs.difficulty);
+    });
+
+    document.getElementById('s-title').textContent = t(L, 'settingsTitle');
+    document.getElementById('s-diff-lbl').textContent = t(L, 'settingDifficulty');
+    document.getElementById('s-lang-lbl').textContent = t(L, 'settingLanguage');
+    document.getElementById('s-speed-lbl').textContent = t(L, 'settingSpeed');
+    document.getElementById('s-goal-lbl').textContent = t(L, 'settingGoal');
+    document.getElementById('s-honors-lbl').textContent = t(L, 'settingHonors');
+    document.getElementById('s-4c-lbl').textContent = t(L, 'settingFourColor');
+    document.getElementById('s-badges-lbl').textContent = t(L, 'settingBadges');
+    document.getElementById('s-hints-lbl').textContent = t(L, 'settingHintStrip');
+    document.getElementById('s-crt-lbl').textContent = t(L, 'settingCrt');
+    document.getElementById('s-sound-lbl').textContent = t(L, 'settingSound');
+    document.getElementById('btn-settings-tutorial').textContent = t(L, 'btnReplayTutorial');
+    document.getElementById('btn-settings-new-hand').textContent = t(L, 'btnNewHand');
+    document.getElementById('btn-settings-reset').textContent = t(L, 'btnResetScores');
+    document.getElementById('s-oss-link').textContent = t(L, 'footerOpenSource');
+    document.getElementById('s-mighty-link').textContent = t(L, 'footerAlsoPlay');
+
+    const speedNames = { relaxed: t(L, 'speedRelaxed'), normal: t(L, 'speedNormal'), brisk: t(L, 'speedBrisk') };
+    document.querySelectorAll('#settings-speed-seg button').forEach((b) => {
+      b.textContent = speedNames[b.dataset.speed];
+      b.classList.toggle('active', b.dataset.speed === this.prefs.speed);
+    });
+    document.querySelectorAll('#settings-lang-seg button').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lang === L);
+    });
+    document.querySelectorAll('#settings-goal-seg button').forEach((b) => {
+      b.classList.toggle('active', Number(b.dataset.goal) === this.prefs.match.gameGoal);
+    });
+
+    document.getElementById('chk-honors').checked = !!this.prefs.match.honorsEnabled;
+    document.getElementById('chk-four-color').checked = this.prefs.fourColor;
+    document.getElementById('chk-badges').checked = this.prefs.showBadges;
+    document.getElementById('chk-hints').checked = this.prefs.showHints;
+    document.getElementById('chk-crt').checked = !!this.prefs.crtOn;
+    document.getElementById('chk-sound').checked = this.prefs.soundOn;
+    document.getElementById('guide-modal-title').textContent = t(L, 'guideModalTitle');
+    document.getElementById('tut-pill').textContent = t(L, 'tutBadge');
+    document.getElementById('btn-tut-exit').textContent = t(L, 'tutExit');
+    const closeLbl = t(L, 'btnClose');
+    for (const id of ['btn-guide-close', 'btn-settings-close', 'btn-coach-close']) {
+      document.getElementById(id)?.setAttribute('aria-label', closeLbl);
+    }
+  }
+
+  toggleTracker() {
+    const el = document.getElementById('tracker-drawer');
+    const btn = document.getElementById('btn-tracker');
+    const open = el.classList.toggle('hidden') === false;
+    btn.classList.toggle('active', open);
+    if (open) renderCardTracker(el, this.state, this.prefs.lang, this.prefs.fourColor);
+  }
+
+  showBanner(text, variant = 'gold', durationMs = 2200) {
+    const el = document.getElementById('table-banner');
+    el.textContent = text;
+    el.className = `table-banner banner-${variant}`;
+    clearTimeout(this.bannerTimer);
+    if (durationMs > 0) {
+      this.bannerTimer = setTimeout(() => el.classList.add('hidden'), durationMs);
+    }
+  }
+
+  clearBanner() {
+    clearTimeout(this.bannerTimer);
+    document.getElementById('table-banner').classList.add('hidden');
+    const layer = document.getElementById('impact-layer');
+    if (layer) layer.innerHTML = '';
+  }
+
+  triggerScreenShake(size = 'sm') {
+    const col = document.querySelector('.playfield-col');
+    if (!col) return;
+    col.classList.remove('shake-sm', 'shake-lg');
+    void col.offsetWidth;
+    col.classList.add(size === 'lg' ? 'shake-lg' : 'shake-sm');
+  }
+
+  spawnImpactPopup(text, style = 'gold', leftPct = 50, topPct = 44) {
+    const layer = document.getElementById('impact-layer');
+    if (!layer) return;
+    const el = document.createElement('div');
+    el.className = `impact-popup impact-${style}`;
+    el.style.left = `${leftPct}%`;
+    el.style.top = `${topPct}%`;
+    el.textContent = text;
+    layer.appendChild(el);
+    setTimeout(() => el.remove(), 1400);
+  }
+
+  pulseScoreTile(tileId) {
+    const el = document.getElementById(tileId);
+    if (!el) return;
+    el.classList.remove('tile-pop');
+    void el.offsetWidth;
+    el.classList.add('tile-pop');
+  }
+
+  hideCoach() {
+    document.getElementById('coach-popover').classList.add('hidden');
+    this.coachHighlightCard = -1;
+    if (this.state) this.renderPlayerHand();
+  }
+
+  // ==================== ROUND LIFECYCLE ====================
+  async startNewRound({ silent = false, pauseBots = false } = {}) {
+    this.runToken++;
+    this.botBusy = false;
+    this.trickFreeze = null;
+    this.seatBubbles = ['', '', '', ''];
+    this.clearBanner();
+    this.hideCoach();
+    this.closeModal('result-modal');
+
+    const resp = await this.engine.call({
+      op: 'newRound',
+      dealer: this.prefs.dealer,
+      roundNumber: this.prefs.roundNumber,
+      match: this.prefs.match,
+    });
+    this.ingestResponse(resp);
+    this.tableGL.setMood('playing');
+    if (!silent) {
+      sound.cardDeal();
+      const L = this.prefs.lang;
+      this.showBanner(
+        t(L, 'bannerTurnUp', {
+          dealer: SEAT_NAMES[L][this.state.dealer],
+          card: this.state.turnUpCard,
+          suit: this.state.trumpSuit,
+        }),
+        'gold',
+        2600
+      );
+    }
+    this.render();
+    if (!pauseBots) {
+      this.advanceBotsIfNeeded();
+    }
+  }
+
+  async startTutorial() {
+    this.runToken++;
+    this.tutorialMode = true;
+    this.botBusy = false;
+    this.trickFreeze = null;
+    this.seatBubbles = ['', '', '', ''];
+    this.clearBanner();
+    this.hideCoach();
+    this.closeModal('result-modal');
+
+    const resp = await this.engine.call({ op: 'newTutorial' });
+    this.ingestResponse(resp);
+    this.tableGL.setMood('playing');
+    sound.cardDeal();
+    this.render();
+  }
+
+  ingestResponse(resp) {
+    this.state = resp.state;
+    this.legal = resp.legal || { legalCards: [], reasons: {} };
+  }
+
+  // ==================== PLAY EXECUTION ====================
+  handleHumanCardClick(card) {
+    if (!this.state || this.botBusy || this.trickFreeze) return;
+    if (this.state.phase !== 'playing' || this.state.currentPlayer !== 0) return;
+
+    if (!this.legal.legalCards.includes(card)) {
+      const reasonCode = this.legal.reasons[card];
+      if (reasonCode) {
+        this.showBanner(t(this.prefs.lang, `reason_${reasonCode}`), 'crimson', 1800);
+      }
+      return;
+    }
+
+    this.executePlayCard(0, card);
+  }
+
+  async executePlayCard(player, card, { deferBotAdvance = false } = {}) {
+    if (player === 0) this.hideCoach();
+    const tok = this.runToken;
+
+    const resp = await this.engine.call({
+      op: 'applyPlay',
+      state: this.state,
+      player,
+      card,
+    });
+    if (tok !== this.runToken) return;
+
+    const nextState = resp.state;
+    const ev = nextState.lastEvent;
+    const L = this.prefs.lang;
+
+    if (ev?.wasRuff) {
+      sound.trumpThud();
+      this.triggerScreenShake('sm');
+      const [gx, gy] = SEAT_GL_COORDS[player] || [0.5, 0.5];
+      this.tableGL.triggerEffect('mighty', gx, gy);
+      this.spawnImpactPopup(L === 'ko' ? '트럼프 간!' : 'RUFF!', 'gold', 50, 42);
+    } else {
+      sound.cardSnap();
+    }
+
+    if (ev?.trickCompleted) {
+      const completed = nextState.completedTricks[nextState.completedTricks.length - 1];
+      this.trickFreeze = completed;
+      this.ingestResponse(resp);
+      this.render();
+
+      const pace = PACE_MS[this.prefs.speed] || PACE_MS.normal;
+      await this.sleep(pace.trickPause);
+      if (tok !== this.runToken) return;
+
+      const winTeam = completed.winner % 2;
+      const teamTricks = this.state.tricksWonByTeam[winTeam];
+      const overBook = teamTricks > 6;
+      sound.scoreCombo(overBook ? 3 : 1);
+      const [wx, wy] = SEAT_GL_COORDS[completed.winner] || [0.5, 0.5];
+      this.tableGL.triggerEffect(overBook ? 'friend_reveal' : 'trick_win', wx, wy);
+      this.pulseScoreTile(winTeam === 0 ? 'tile-us' : 'tile-them');
+
+      if (overBook) {
+        this.spawnImpactPopup(
+          L === 'ko' ? `북 +${teamTricks - 6}!` : `BOOK +${teamTricks - 6}!`,
+          winTeam === 0 ? 'jade' : 'crimson',
+          50,
+          44
+        );
+      }
+
+      this.trickFreeze = null;
+      this.render();
+
+      if (this.state.phase === 'round_end') {
+        this.handleRoundEnd();
+        return;
+      }
+      if (!deferBotAdvance) {
+        this.advanceBotsIfNeeded();
+      }
+      return;
+    }
+
+    this.ingestResponse(resp);
+    this.render();
+    if (!deferBotAdvance) {
+      this.advanceBotsIfNeeded();
+    }
+  }
+
+  // ==================== AUTOMATED BOT LOOP ====================
+  async advanceBotsIfNeeded() {
+    if (this.botBusy || !this.state || this.trickFreeze) return;
+    if (this.state.phase !== 'playing' || this.state.currentPlayer === 0) return;
+
+    this.botBusy = true;
+    const tok = this.runToken;
+    const pace = PACE_MS[this.prefs.speed] || PACE_MS.normal;
+
+    try {
+      while (
+        tok === this.runToken &&
+        this.state &&
+        this.state.phase === 'playing' &&
+        this.state.currentPlayer !== 0 &&
+        !this.trickFreeze
+      ) {
+        const p = this.state.currentPlayer;
+        this.render();
+
+        const [decResp] = await Promise.all([
+          this.engine.call({
+            op: 'computeDecision',
+            state: this.state,
+            player: p,
+            difficulty: this.prefs.difficulty,
+          }),
+          this.sleep(pace.play),
+        ]);
+        if (tok !== this.runToken) return;
+
+        await this.executePlayCard(p, decResp.decision.card, { deferBotAdvance: true });
+        if (tok !== this.runToken) return;
+      }
+    } finally {
+      if (tok === this.runToken) {
+        this.botBusy = false;
+        this.render();
+      }
+    }
+  }
+
+  // ==================== AI COACH ====================
+  async requestCoachHint() {
+    if (!this.state || this.state.currentPlayer !== 0 || this.botBusy || this.trickFreeze) return;
+    const btn = document.getElementById('btn-coach');
+    btn.disabled = true;
+
+    try {
+      const resp = await this.engine.call({
+        op: 'computeDecision',
+        state: this.state,
+        player: 0,
+        difficulty: 'master',
+      });
+      const dec = resp.decision;
+      const L = this.prefs.lang;
+      this.coachHighlightCard = dec.card;
+      this.renderPlayerHand();
+
+      document.getElementById('coach-title').textContent = t(L, 'coachTitle');
+      document.getElementById('coach-body').textContent = t(L, dec.reasonKey, dec.reasonParams || {});
+      const wrEl = document.getElementById('coach-winrate');
+      if (dec.winRatePct >= 0) {
+        wrEl.textContent = t(L, 'coachWinChance', { pct: dec.winRatePct });
+        wrEl.classList.remove('hidden');
+      } else {
+        wrEl.classList.add('hidden');
+      }
+      document.getElementById('coach-popover').classList.remove('hidden');
+      sound.bidClick();
+    } finally {
+      this.renderHud();
+    }
+  }
+
+  // ==================== ROUND END SUMMARY ====================
+  handleRoundEnd() {
+    const res = this.state.result;
+    if (!res) return;
+
+    if (!this.tutorialMode) {
+      this.prefs.match = { ...this.state.match };
+      this.prefs.roundNumber++;
+      this.prefs.dealer = (this.prefs.dealer + 1) % 4;
+      this.savePrefs();
+    }
+
+    if (res.winningTeam === 0) {
+      sound.roundWin();
+      this.tableGL.setMood('victory');
+      this.tableGL.triggerEffect('victory', 0.5, 0.45);
+    } else {
+      sound.roundLose();
+      this.tableGL.setMood('bidding');
+    }
+
+    this.renderResultModal();
+    this.openModal('result-modal');
+  }
+
+  renderResultModal() {
+    const res = this.state?.result;
+    if (!res) return;
+    const L = this.prefs.lang;
+    const card = document.getElementById('result-card');
+    const m = this.state.match;
+
+    let specialBanner = '';
+    if (res.rubberWonBy === 0) specialBanner = `<div class="mult-tag">${t(L, 'resultRubberBannerUs')}</div>`;
+    else if (res.rubberWonBy === 1) specialBanner = `<div class="mult-tag tag-danger">${t(L, 'resultRubberBannerThem')}</div>`;
+    else if (res.gameWonBy === 0) specialBanner = `<div class="mult-tag">${t(L, 'resultGameBannerUs')}</div>`;
+    else if (res.gameWonBy === 1) specialBanner = `<div class="mult-tag tag-danger">${t(L, 'resultGameBannerThem')}</div>`;
+
+    const honorsLine = res.honorsEnabled
+      ? `<div class="result-breakdown">${t(L, 'resultHonorsLine', {
+          trump: this.state.trumpSuit,
+          usH: res.honorsCount[0],
+          usHPts: res.honorPoints[0],
+          themH: res.honorsCount[1],
+          themHPts: res.honorPoints[1],
+        })}</div>`
+      : '';
+
+    const rowsHtml = [0, 2, 1, 3]
+      .map((p) => {
+        const teamName = p % 2 === 0 ? t(L, 'teamUs') : t(L, 'teamThem');
+        return `
+          <tr>
+            <td><strong>${SEAT_NAMES[L][p]}</strong> <small class="seat-dir-dim">(${SEAT_DIRS[L][p]})</small></td>
+            <td>${teamName}</td>
+            <td class="num"><strong>${res.seatTricks[p]}</strong></td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    card.innerHTML = `
+      <div class="result-hero ${res.winningTeam === 0 ? 'won' : 'lost'}">
+        <h2>${res.winningTeam === 0 ? t(L, 'resultUsWon') : t(L, 'resultThemWon')}</h2>
+        ${specialBanner ? `<div class="result-tags">${specialBanner}</div>` : ''}
+        <p class="result-sub">${t(L, 'resultTricksSummary', { us: res.teamTricks[0], them: res.teamTricks[1] })}</p>
+        <div class="result-breakdown">${t(L, 'resultScoreLine', { usPts: res.trickPoints[0], themPts: res.trickPoints[1] })}</div>
+        ${honorsLine}
+        <div class="result-breakdown">${t(L, 'resultMatchStatus', {
+          usP: m.points[0],
+          themP: m.points[1],
+          goal: m.gameGoal,
+          usG: m.games[0],
+          themG: m.games[1],
+          usR: m.rubbers[0],
+          themR: m.rubbers[1],
+        })}</div>
+      </div>
+
+      <table class="result-table">
+        <thead>
+          <tr>
+            <th>${t(L, 'resultColPlayer')}</th>
+            <th>${t(L, 'resultColTeam')}</th>
+            <th class="num">${t(L, 'resultColTricks')}</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      <div class="panel-actions" style="justify-content:center">
+        <button type="button" id="btn-next-round" class="btn btn-gold">${
+          this.tutorialMode ? t(L, 'btnQuickPlay') : t(L, 'btnNextRound')
+        }</button>
+        <button type="button" id="btn-res-guide" class="btn btn-secondary">${t(L, 'btnGuide')}</button>
+      </div>
+    `;
+
+    card.querySelector('#btn-next-round').addEventListener('click', () => {
+      this.tutorialMode = false;
+      this.updateTutorialBanner();
+      this.startNewRound();
+    });
+    card.querySelector('#btn-res-guide').addEventListener('click', () => {
+      this.guide.open('scoring');
+    });
+  }
+
+  // ==================== MASTER RENDER PIPELINE ====================
+  render() {
+    if (!this.state) return;
+    this.renderHud();
+    this.updateTutorialBanner();
+    this.renderSeats();
+    this.renderTrickArena();
+    this.renderPlayerHand();
+    this.renderHintStrip();
+
+    const tracker = document.getElementById('tracker-drawer');
+    if (!tracker.classList.contains('hidden')) {
+      renderCardTracker(tracker, this.state, this.prefs.lang, this.prefs.fourColor);
+    }
+  }
+
+  buildZigZagBooksHtml(count, teamTotalTricks, lang) {
+    if (count <= 0) return '';
+    const tip = count === 1 ? t(lang, 'tricksWonTooltipOne') : t(lang, 'tricksWonTooltip', { n: count });
+    const overBookCount = Math.max(0, teamTotalTricks - 6);
+    const items = [];
+    for (let i = 0; i < count; i++) {
+      const parity = i % 2 === 0 ? 'book-odd' : 'book-even';
+      const isOver = i >= count - overBookCount;
+      items.push(
+        `<span class="trick-book ${parity} ${isOver ? 'is-overbook' : ''}"><img class="px-img" src="./assets/card-back-px.png" alt="" /></span>`
+      );
+    }
+    return `${items.join('')}<span class="book-count">${count}</span>`;
+  }
+
+  renderHud() {
+    const s = this.state;
+    const L = this.prefs.lang;
+
+    const meta = `${t(L, 'roundLabel', { n: s.roundNumber })} · ${t(L, 'trickLabel', { n: s.trickNumber })}`;
+    document.getElementById('hud-round-meta').textContent = meta;
+
+    const suitLabel = `${SUIT_SYMBOLS[s.trumpSuit]} ${SUIT_NAMES[L][s.trumpSuit]}`;
+    const dealerName = SEAT_NAMES[L][s.dealer];
+    const subLine = s.turnUpVisible
+      ? t(L, 'turnUpLabel', { card: s.turnUpCard, dealer: dealerName })
+      : t(L, 'turnUpPickedUp', { dealer: dealerName });
+
+    document.getElementById('trump-text').innerHTML = `
+      <span class="c-giruda">${t(L, 'trumpLabel')}: ${suitLabel}</span>
+      <span class="c-declarer">${subLine}</span>
+    `;
+
+    // Show mini face-up Turn-Up card in the HUD during Trick 1!
+    const miniSlot = document.getElementById('turnup-mini-slot');
+    miniSlot.innerHTML = '';
+    if (s.turnUpVisible) {
+      miniSlot.classList.remove('hidden');
+      miniSlot.appendChild(
+        createCardElement(s.turnUpCard, {
+          trump: s.trumpSuit,
+          showBadges: false,
+          fourColor: this.prefs.fourColor,
+          lang: L,
+          size: 'mini',
+        })
+      );
+    } else {
+      miniSlot.classList.add('hidden');
+    }
+
+    // 13-Trick Book Gauge
+    const usTricks = s.tricksWonByTeam[0];
+    const themTricks = s.tricksWonByTeam[1];
+    document.getElementById('gauge-us-label').textContent = t(L, 'teamUs');
+    document.getElementById('gauge-them-label').textContent = t(L, 'teamThem');
+    document.getElementById('gauge-book-lbl').textContent = t(L, 'bookTarget');
+    document.getElementById('gauge-us-val').textContent = String(usTricks);
+    document.getElementById('gauge-them-val').textContent = String(themTricks);
+    document.getElementById('gauge-bar-us').style.width = `${(usTricks / 13) * 100}%`;
+    document.getElementById('gauge-bar-them').style.width = `${(themTricks / 13) * 100}%`;
+    document.getElementById('tile-us').classList.toggle('is-blazing', usTricks >= 7);
+
+    // Match Scoreboard
+    const m = s.match;
+    document.getElementById('m-lbl-pts').textContent = t(L, 'matchPtsLabel', { goal: m.gameGoal });
+    document.getElementById('m-lbl-games').textContent = t(L, 'matchGamesLabel');
+    document.getElementById('m-lbl-rubbers').textContent = t(L, 'matchRubbersLabel');
+    document.getElementById('m-us-name').textContent = t(L, 'teamUsShort');
+    document.getElementById('m-them-name').textContent = t(L, 'teamThemShort');
+    document.getElementById('m-us-pts').textContent = String(m.points[0]);
+    document.getElementById('m-us-games').textContent = String(m.games[0]);
+    document.getElementById('m-us-rubbers').textContent = String(m.rubbers[0]);
+    document.getElementById('m-them-pts').textContent = String(m.points[1]);
+    document.getElementById('m-them-games').textContent = String(m.games[1]);
+    document.getElementById('m-them-rubbers').textContent = String(m.rubbers[1]);
+
+    document.getElementById('btn-coach').disabled = !(
+      s.currentPlayer === 0 &&
+      !this.botBusy &&
+      !this.trickFreeze &&
+      s.phase === 'playing'
+    );
+  }
+
+  updateTutorialBanner() {
+    const el = document.getElementById('tutorial-banner');
+    if (!this.tutorialMode || !this.state) {
+      el.classList.add('hidden');
+      return;
+    }
+    el.classList.remove('hidden');
+    const L = this.prefs.lang;
+    let key = 'tutStep3';
+    if (this.state.phase === 'round_end') key = 'tutStepComplete';
+    else if (this.state.trickNumber <= 2) key = 'tutStep1';
+    else if (this.state.trickNumber <= 6) key = 'tutStep2';
+    document.getElementById('tut-message').textContent = t(L, key);
+  }
+
+  renderSeats() {
+    const s = this.state;
+    const L = this.prefs.lang;
+
+    for (const p of [1, 2, 3]) {
+      const seatEl = document.getElementById(`seat-${p}`);
+      const isActive = s.currentPlayer === p && !this.trickFreeze;
+      seatEl.classList.toggle('is-active', isActive);
+
+      const isPartner = p === 2;
+      const roleBadge = isPartner
+        ? `<span class="role-badge role-partner">${t(L, 'rolePartner')}</span>`
+        : `<span class="role-badge role-opp">${SEAT_DIRS[L][p]}</span>`;
+      const dealerBadge =
+        s.dealer === p ? `<span class="role-badge role-dealer">${t(L, 'roleDealer')}</span>` : '';
+      const turnUpTag =
+        s.turnUpVisible && s.dealer === p
+          ? `<span class="turnup-chip">${formatCardText(s.turnUpCard)}</span>`
+          : '';
+
+      const handLen = (s.hands[p] || []).length;
+      const backsHtml = Array.from({ length: Math.min(handLen, 13) })
+        .map(() => `<span class="mini-back"><img class="px-img" src="./assets/card-back-px.png" alt="" /></span>`)
+        .join('');
+
+      const won = s.tricksWonBySeat[p];
+      const teamWon = s.tricksWonByTeam[p % 2];
+      const tip = won === 1 ? t(L, 'tricksWonTooltipOne') : t(L, 'tricksWonTooltip', { n: won });
+      const booksInner = this.buildZigZagBooksHtml(won, teamWon, L);
+      const booksHtml = won > 0
+        ? `<div class="trick-book-stack" title="${tip}">${booksInner}</div>`
+        : '';
+
+      seatEl.innerHTML = `
+        <div class="seat-card">
+          <div class="seat-avatar-wrap">
+            <img class="px-img" src="${SEAT_AVATARS[p]}" alt="${SEAT_NAMES[L][p]}" />
+          </div>
+          <div class="seat-info">
+            <div class="seat-name-row">
+              <span class="seat-name">${SEAT_NAMES[L][p]}</span>
+              ${roleBadge}
+              ${dealerBadge}
+            </div>
+            <div class="seat-stats">
+              <span>${t(L, 'tricksCount', { n: won })}</span>
+              ${turnUpTag}
+            </div>
+          </div>
+        </div>
+        <div class="seat-hand-backs">${backsHtml}</div>
+        ${booksHtml}
+      `;
+    }
+
+    // Seat 0 (South / You)
+    const p0Meta = document.getElementById('seat-0-meta');
+    p0Meta.classList.toggle('is-active', s.currentPlayer === 0 && !this.trickFreeze);
+    document.getElementById('seat-0-name').textContent = SEAT_NAMES[L][0];
+    document.getElementById('seat-0-dir').textContent = SEAT_DIRS[L][0];
+    const d0 = document.getElementById('seat-0-dealer');
+    d0.textContent = t(L, 'roleDealer');
+    d0.classList.toggle('hidden', s.dealer !== 0);
+    document.getElementById('seat-0-tricks').textContent = t(L, 'tricksCount', { n: s.tricksWonBySeat[0] });
+
+    const books0El = document.getElementById('seat-0-books');
+    const won0 = s.tricksWonBySeat[0];
+    if (won0 > 0) {
+      books0El.innerHTML = this.buildZigZagBooksHtml(won0, s.tricksWonByTeam[0], L);
+      books0El.title = won0 === 1 ? t(L, 'tricksWonTooltipOne') : t(L, 'tricksWonTooltip', { n: won0 });
+      books0El.classList.remove('hidden');
+    } else {
+      books0El.innerHTML = '';
+      books0El.classList.add('hidden');
+    }
+  }
+
+  renderTrickArena() {
+    const s = this.state;
+    const L = this.prefs.lang;
+    const slots = document.getElementById('trick-slots');
+    const activePlays = this.trickFreeze ? this.trickFreeze.plays : s.currentTrick || [];
+
+    for (let p = 0; p < 4; p++) {
+      const slot = slots.querySelector(`.slot-${p}`);
+      slot.innerHTML = '';
+      slot.classList.remove('is-winning');
+    }
+    if (activePlays.length === 0) return;
+
+    const leadSuit = this.trickFreeze ? this.trickFreeze.leadSuit : s.trickLeadSuit;
+    const winSeat = this.trickFreeze
+      ? this.trickFreeze.winner
+      : this.computePartialWinnerSeat(activePlays, s.trumpSuit, leadSuit);
+
+    for (const pl of activePlays) {
+      const slot = slots.querySelector(`.slot-${pl.player}`);
+      slot.appendChild(
+        createCardElement(pl.card, {
+          trump: s.trumpSuit,
+          showBadges: this.prefs.showBadges,
+          fourColor: this.prefs.fourColor,
+          lang: L,
+          size: 'trick',
+        })
+      );
+      const tag = document.createElement('span');
+      tag.className = 'trick-seat-tag';
+      tag.textContent = SEAT_NAMES[L][pl.player];
+      slot.appendChild(tag);
+      if (pl.player === winSeat) {
+        slot.classList.add('is-winning');
+      }
+    }
+  }
+
+  computePartialWinnerSeat(plays, trump, leadSuit) {
+    let best = null;
+    for (const pl of plays) {
+      if (cardSuit(pl.card) === trump) {
+        if (!best || (pl.card % 13) > (best.card % 13)) best = pl;
+      }
+    }
+    if (best) return best.player;
+    for (const pl of plays) {
+      if (cardSuit(pl.card) === leadSuit) {
+        if (!best || (pl.card % 13) > (best.card % 13)) best = pl;
+      }
+    }
+    return best ? best.player : plays[0].player;
+  }
+
+  renderPlayerHand() {
+    const container = document.getElementById('player-hand');
+    container.innerHTML = '';
+    const s = this.state;
+    const L = this.prefs.lang;
+    const hand = s.hands[0] || [];
+    const myTurn = s.phase === 'playing' && s.currentPlayer === 0 && !this.botBusy && !this.trickFreeze;
+
+    hand.forEach((card, idx) => {
+      let legal = true;
+      let illegalTooltip = '';
+      if (myTurn) {
+        legal = this.legal.legalCards.includes(card);
+        if (!legal) {
+          const code = this.legal.reasons[card];
+          illegalTooltip = code ? t(L, `reason_${code}`) : '';
+        }
+      }
+
+      const el = createCardElement(card, {
+        trump: s.trumpSuit,
+        turnUpCard: s.turnUpCard,
+        turnUpVisible: s.turnUpVisible && s.dealer === 0,
+        showBadges: this.prefs.showBadges,
+        fourColor: this.prefs.fourColor,
+        lang: L,
+        size: 'hand',
+        isCoach: card === this.coachHighlightCard,
+        legal,
+        illegalTooltip,
+      });
+
+      const mid = (hand.length - 1) / 2;
+      const offset = idx - mid;
+      const arcDrop = Math.min(20, offset * offset * 0.52);
+      el.style.zIndex = String(10 + idx);
+      el.style.setProperty('--card-idx', String(idx));
+      el.style.setProperty('--fan-rot', `${(offset * 1.45).toFixed(2)}deg`);
+      el.style.setProperty('--fan-y', `${arcDrop.toFixed(1)}px`);
+
+      el.addEventListener('pointerenter', () => {
+        if (!el.classList.contains('card-illegal')) sound.cardHover();
+      });
+      el.addEventListener('click', () => this.handleHumanCardClick(card));
+      container.appendChild(el);
+    });
+  }
+
+  renderHintStrip() {
+    const strip = document.getElementById('hint-strip');
+    if (!this.prefs.showHints || !this.state) {
+      strip.classList.add('hidden');
+      return;
+    }
+    strip.classList.remove('hidden');
+
+    const s = this.state;
+    const L = this.prefs.lang;
+    let msg = '';
+
+    if (this.trickFreeze) {
+      msg = t(L, 'bannerTrickWon', {
+        name: SEAT_NAMES[L][this.trickFreeze.winner],
+        n: this.trickFreeze.trickNumber,
+      });
+    } else if (s.currentPlayer > 0 && s.phase === 'playing') {
+      msg = t(L, 'hintBotThinking', { name: SEAT_NAMES[L][s.currentPlayer] });
+    } else if (s.phase === 'playing' && s.currentPlayer === 0) {
+      const isLeader = (s.currentTrick || []).length === 0;
+      if (isLeader) {
+        msg = t(L, 'hintYourLead', { suit: s.trumpSuit });
+      } else {
+        const ls = s.trickLeadSuit;
+        const hasFollow = (s.hands[0] || []).some((c) => cardSuit(c) === ls);
+        msg = hasFollow
+          ? t(L, 'hintFollowSuit', { suit: ls })
+          : t(L, 'hintFollowVoid', { suit: ls, trump: s.trumpSuit });
+      }
+    }
+
+    document.getElementById('hint-strip-text').textContent = msg;
+  }
+
+  sleep(ms) {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.__whistApp = new WhistApp();
+});

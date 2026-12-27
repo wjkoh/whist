@@ -1,0 +1,99 @@
+//go:build js && wasm
+
+package main
+
+import (
+	"encoding/json"
+	"math/rand/v2"
+	"syscall/js"
+
+	"github.com/wjkoh/whist/engine"
+)
+
+type apiRequest struct {
+	Op         string            `json:"op"`
+	State      *engine.State     `json:"state,omitempty"`
+	Dealer     int               `json:"dealer,omitempty"`
+	RoundNum   int               `json:"roundNumber,omitempty"`
+	Match      engine.MatchScore `json:"match,omitempty"`
+	Seed       uint64            `json:"seed,omitempty"`
+	Player     int               `json:"player,omitempty"`
+	Difficulty engine.Difficulty `json:"difficulty,omitempty"`
+	Card       engine.Card       `json:"card,omitempty"`
+}
+
+type apiResponse struct {
+	OK       bool                  `json:"ok"`
+	Error    string                `json:"error,omitempty"`
+	State    *engine.State         `json:"state,omitempty"`
+	Decision *engine.PlayDecision  `json:"decision,omitempty"`
+	Legal    *engine.LegalAnalysis `json:"legal,omitempty"`
+}
+
+var globalRNG = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+
+func handleCall(_ js.Value, args []js.Value) any {
+	if len(args) < 1 {
+		return encodeResp(apiResponse{OK: false, Error: "missing JSON request argument"})
+	}
+	var req apiRequest
+	if err := json.Unmarshal([]byte(args[0].String()), &req); err != nil {
+		return encodeResp(apiResponse{OK: false, Error: err.Error()})
+	}
+
+	rng := globalRNG
+	if req.Seed != 0 {
+		rng = rand.New(rand.NewPCG(req.Seed, req.Seed^0x9e3779b97f4a7c15))
+	}
+
+	switch req.Op {
+	case "newRound":
+		st := engine.NewRound(req.Dealer, req.RoundNum, req.Match, rng, nil)
+		return encodeStateResp(st)
+
+	case "newTutorial":
+		st := engine.NewTutorialRound()
+		return encodeStateResp(st)
+
+	case "applyPlay":
+		st, err := engine.ApplyPlay(req.State, req.Player, req.Card)
+		if err != nil {
+			return encodeResp(apiResponse{OK: false, Error: err.Error()})
+		}
+		return encodeStateResp(st)
+
+	case "computeDecision":
+		diff := req.Difficulty
+		if diff == "" {
+			diff = engine.DifficultyMaster
+		}
+		dec := engine.ComputeDecision(req.State, req.Player, diff, rng)
+		return encodeResp(apiResponse{OK: true, Decision: &dec})
+
+	default:
+		return encodeResp(apiResponse{OK: false, Error: "unknown op: " + req.Op})
+	}
+}
+
+func encodeStateResp(st *engine.State) string {
+	leg := engine.AnalyzeHandLegality(st, 0)
+	return encodeResp(apiResponse{
+		OK:    true,
+		State: st,
+		Legal: &leg,
+	})
+}
+
+func encodeResp(resp apiResponse) string {
+	b, err := json.Marshal(resp)
+	if err != nil {
+		return `{"ok":false,"error":"marshal error"}`
+	}
+	return string(b)
+}
+
+func main() {
+	js.Global().Set("whistCall", js.FuncOf(handleCall))
+	js.Global().Set("whistReady", js.ValueOf(true))
+	select {}
+}

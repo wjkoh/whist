@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Whist (휘스트) | Classic 4-Player Partnership Card Game</title>
+  <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
+  <meta name="theme-color" content="#191c24" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <canvas id="table-canvas" aria-hidden="true"></canvas>
+
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="loading-card">
+      <div class="loading-emblem">
+        <svg class="px-svg" viewBox="0 0 11 11" width="44" height="44" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="2" y="0" width="2" height="1" fill="currentColor"/><rect x="7" y="0" width="2" height="1" fill="currentColor"/><rect x="1" y="1" width="4" height="1" fill="currentColor"/><rect x="6" y="1" width="4" height="1" fill="currentColor"/><rect x="0" y="2" width="11" height="4" fill="currentColor"/><rect x="1" y="6" width="9" height="1" fill="currentColor"/><rect x="2" y="7" width="7" height="1" fill="currentColor"/><rect x="3" y="8" width="5" height="1" fill="currentColor"/><rect x="4" y="9" width="3" height="1" fill="currentColor"/><rect x="5" y="10" width="1" height="1" fill="currentColor"/>
+        </svg>
+      </div>
+      <h1>WHIST <span class="ko-accent">휘스트</span></h1>
+      <p id="loading-text">Starting Go WebAssembly AI engine…</p>
+      <div class="loading-bar"><span></span></div>
+    </div>
+  </div>
+
+  <div id="app" class="app-shell">
+    <!-- Left Arcade Command & Scoreboard Rail -->
+    <aside class="hud-rail">
+      <div class="hud-brand-row">
+        <button type="button" id="btn-brand" class="brand-btn" title="Home">
+          <span class="brand-mark">
+            <svg class="px-svg" viewBox="0 0 11 11" width="22" height="22" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="2" y="0" width="2" height="1" fill="currentColor"/><rect x="7" y="0" width="2" height="1" fill="currentColor"/><rect x="1" y="1" width="4" height="1" fill="currentColor"/><rect x="6" y="1" width="4" height="1" fill="currentColor"/><rect x="0" y="2" width="11" height="4" fill="currentColor"/><rect x="1" y="6" width="9" height="1" fill="currentColor"/><rect x="2" y="7" width="7" height="1" fill="currentColor"/><rect x="3" y="8" width="5" height="1" fill="currentColor"/><rect x="4" y="9" width="3" height="1" fill="currentColor"/><rect x="5" y="10" width="1" height="1" fill="currentColor"/>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <strong>WHIST</strong>
+            <small id="hud-round-meta">Hand 1 · Trick 1/13</small>
+          </span>
+        </button>
+      </div>
+
+      <!-- Trump & Turn-Up Card Plaque -->
+      <div id="trump-pill" class="contract-pill">
+        <div id="trump-text"></div>
+        <div id="turnup-mini-slot" class="turnup-mini-slot"></div>
+      </div>
+
+      <!-- Live 13-Trick Book Gauge (Book = 6) -->
+      <div id="score-gauge" class="score-gauge">
+        <div class="score-tiles">
+          <div class="score-tile tile-us" id="tile-us">
+            <span class="tile-lbl" id="gauge-us-label">Us (S/N)</span>
+            <strong class="tile-num" id="gauge-us-val">0</strong>
+            <span class="tile-sub" id="gauge-book-lbl">Book 6</span>
+          </div>
+          <div class="score-vs">VS</div>
+          <div class="score-tile tile-them" id="tile-them">
+            <span class="tile-lbl" id="gauge-them-label">Them (W/E)</span>
+            <strong class="tile-num" id="gauge-them-val">0</strong>
+            <span class="tile-sub">/ 13</span>
+          </div>
+        </div>
+        <div class="gauge-track">
+          <div id="gauge-bar-us" class="gauge-fill-us" style="width:0%"></div>
+          <div class="gauge-marker" style="left:46.15%"></div>
+          <div id="gauge-bar-them" class="gauge-fill-them" style="width:0%"></div>
+          <div class="gauge-pixel-grid" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <!-- Match Scoreboard (Game to 5, Rubber of 2) -->
+      <div class="match-box" id="match-box">
+        <div class="match-row match-head">
+          <span></span>
+          <span id="m-lbl-pts">Pts / 5</span>
+          <span id="m-lbl-games">Games</span>
+          <span id="m-lbl-rubbers">Rubbers</span>
+        </div>
+        <div class="match-row">
+          <strong class="m-us" id="m-us-name">Us (S/N)</strong>
+          <span id="m-us-pts">0</span>
+          <span id="m-us-games">0</span>
+          <span id="m-us-rubbers">0</span>
+        </div>
+        <div class="match-row">
+          <strong class="m-them" id="m-them-name">Them (W/E)</strong>
+          <span id="m-them-pts">0</span>
+          <span id="m-them-games">0</span>
+          <span id="m-them-rubbers">0</span>
+        </div>
+      </div>
+
+      <!-- Action Keys -->
+      <div class="hud-actions">
+        <button type="button" id="btn-coach" class="hud-btn hud-btn-cyan" disabled>
+          <span class="ico">✦</span><span id="lbl-coach">AI Coach</span>
+        </button>
+        <button type="button" id="btn-tracker" class="hud-btn hud-btn-indigo">
+          <span class="ico">▦</span><span id="lbl-tracker">Cards</span>
+        </button>
+        <button type="button" id="btn-guide" class="hud-btn hud-btn-amber">
+          <span class="ico">?</span><span id="lbl-guide">Guide</span>
+        </button>
+        <div class="hud-util-row">
+          <button type="button" id="btn-lang" class="hud-btn hud-btn-slate hud-btn-lang" title="Switch language">
+            한국어
+          </button>
+          <button type="button" id="btn-mute" class="hud-btn hud-btn-slate hud-btn-icon" aria-label="Toggle sound" title="Toggle sound">
+            <svg class="px-svg" viewBox="0 0 14 14" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="1" y="5" width="3" height="4" fill="currentColor"/><rect x="4" y="4" width="1" height="6" fill="currentColor"/><rect x="5" y="3" width="1" height="8" fill="currentColor"/><rect x="6" y="2" width="2" height="10" fill="currentColor"/><rect x="9" y="5" width="1" height="4" fill="currentColor"/><rect x="11" y="3" width="1" height="2" fill="currentColor"/><rect x="12" y="5" width="1" height="4" fill="currentColor"/><rect x="11" y="9" width="1" height="2" fill="currentColor"/>
+            </svg>
+          </button>
+          <button type="button" id="btn-settings" class="hud-btn hud-btn-slate hud-btn-icon" aria-label="Settings" title="Settings">
+            <svg class="px-svg" viewBox="0 0 14 14" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="6" y="1" width="2" height="2" fill="currentColor"/><rect x="6" y="11" width="2" height="2" fill="currentColor"/><rect x="1" y="6" width="2" height="2" fill="currentColor"/><rect x="11" y="6" width="2" height="2" fill="currentColor"/><rect x="3" y="3" width="2" height="2" fill="currentColor"/><rect x="9" y="3" width="2" height="2" fill="currentColor"/><rect x="3" y="9" width="2" height="2" fill="currentColor"/><rect x="9" y="9" width="2" height="2" fill="currentColor"/><rect x="4" y="4" width="6" height="6" fill="currentColor"/><rect x="6" y="6" width="2" height="2" fill="#3b4459"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Right Playfield -->
+    <div class="playfield-col">
+      <div id="tutorial-banner" class="tutorial-banner hidden">
+        <span class="tut-pill" id="tut-pill">TUTORIAL</span>
+        <p id="tut-message"></p>
+        <button type="button" id="btn-tut-exit" class="btn btn-sm btn-ghost">Exit Tutorial</button>
+      </div>
+
+      <main class="table-stage" id="table-stage">
+        <!-- 3 AI Seats: West (1), North Partner (2), East (3) -->
+        <section class="seat seat-1" id="seat-1" data-seat="1"></section>
+        <section class="seat seat-2" id="seat-2" data-seat="2"></section>
+        <section class="seat seat-3" id="seat-3" data-seat="3"></section>
+
+        <div id="table-banner" class="table-banner hidden"></div>
+        <div id="impact-layer" class="impact-layer" aria-hidden="true"></div>
+
+        <!-- Center 4-Card Trick Arena -->
+        <section class="center-arena" id="center-arena">
+          <div id="trick-slots" class="trick-slots">
+            <div class="trick-slot slot-0" data-seat="0"></div>
+            <div class="trick-slot slot-1" data-seat="1"></div>
+            <div class="trick-slot slot-2" data-seat="2"></div>
+            <div class="trick-slot slot-3" data-seat="3"></div>
+          </div>
+        </section>
+
+        <!-- AI Coach Floating Popover -->
+        <aside id="coach-popover" class="coach-popover hidden">
+          <div class="coach-head">
+            <strong id="coach-title">AI Coach</strong>
+            <span id="coach-winrate" class="coach-winrate hidden"></span>
+            <button type="button" id="btn-coach-close" class="icon-close" aria-label="Close">×</button>
+          </div>
+          <p id="coach-body"></p>
+        </aside>
+
+        <!-- Card Memory Tracker Drawer -->
+        <aside id="tracker-drawer" class="tracker-drawer hidden"></aside>
+      </main>
+
+      <!-- Bottom Player Dock (Seat 0: South / You) -->
+      <footer class="player-dock" id="player-dock">
+        <div id="hint-strip" class="hint-strip">
+          <span id="hint-strip-text"></span>
+        </div>
+
+        <div class="player-area">
+          <div class="player-meta-col">
+            <div id="seat-0-books" class="trick-book-stack seat-0-books"></div>
+            <div class="player-meta" id="seat-0-meta">
+              <div class="player-id-row">
+                <span class="player-name" id="seat-0-name">You</span>
+                <span class="role-badge role-partner" id="seat-0-dir">South</span>
+                <span class="role-badge role-dealer hidden" id="seat-0-dealer">Dealer</span>
+              </div>
+              <div class="player-stats-row">
+                <span id="seat-0-tricks">0T</span>
+              </div>
+            </div>
+          </div>
+          <div id="player-hand" class="player-hand" role="group" aria-label="Your Hand"></div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Welcome Modal -->
+  <div id="welcome-modal" class="modal-backdrop">
+    <div class="modal-card modal-welcome">
+      <div class="welcome-top">
+        <span class="welcome-eyebrow" id="w-eyebrow">CLASSIC 4-PLAYER PARTNERSHIP CARD GAME</span>
+        <div class="welcome-lang-switch">
+          <button type="button" class="pill-toggle active" data-set-lang="en">English</button>
+          <button type="button" class="pill-toggle" data-set-lang="ko">한국어</button>
+        </div>
+      </div>
+      <div class="welcome-hero">
+        <div class="welcome-art-fan" id="welcome-art-fan">
+          <img class="fan-back px-img" src="./assets/card-back-px.png" alt="" />
+          <div class="fan-front-slot" id="welcome-front-card"></div>
+        </div>
+        <div class="welcome-copy">
+          <h2 id="w-title">Whist</h2>
+          <p id="w-lead">Team up with Partner Mina across the table, read the turned-up trump, count books past 6 tricks, and race to 5 points against Go WebAssembly AI bots.</p>
+          <div class="welcome-diff-row">
+            <span id="w-diff-label">Bot Strength</span>
+            <div class="segmented" id="welcome-diff-seg">
+              <button type="button" data-diff="casual">Casual</button>
+              <button type="button" data-diff="club" class="active">Club</button>
+              <button type="button" data-diff="master">Master</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="welcome-cards">
+        <button type="button" id="btn-start-tutorial" class="mode-card mode-featured">
+          <span class="mode-ico" aria-hidden="true">
+            <svg class="px-svg" viewBox="0 0 16 14" width="26" height="22" shape-rendering="crispEdges">
+              <rect x="7" y="1" width="2" height="1" fill="#ffbe0b"/><rect x="5" y="2" width="6" height="1" fill="#ffbe0b"/><rect x="3" y="3" width="10" height="1" fill="#ffd166"/><rect x="1" y="4" width="14" height="2" fill="#ffbe0b"/><rect x="3" y="6" width="10" height="1" fill="#cc7a00"/><rect x="4" y="7" width="8" height="3" fill="#2c3345"/><rect x="5" y="10" width="6" height="1" fill="#2c3345"/><rect x="13" y="6" width="1" height="5" fill="#ffd166"/><rect x="12" y="11" width="3" height="2" fill="#fe5f55"/>
+            </svg>
+          </span>
+          <strong id="w-c1-title">2-Min Guided Tutorial</strong>
+          <span id="w-c1-desc">Play a curated 13-trick hand learning trump drawing, third-hand high, ruffing, and book scoring.</span>
+        </button>
+        <button type="button" id="btn-start-quick" class="mode-card mode-primary">
+          <span class="mode-ico" aria-hidden="true">
+            <svg class="px-svg" viewBox="0 0 11 11" width="22" height="22" shape-rendering="crispEdges">
+              <rect x="2" y="0" width="2" height="1" fill="#46e5d5"/><rect x="7" y="0" width="2" height="1" fill="#46e5d5"/><rect x="1" y="1" width="4" height="1" fill="#46e5d5"/><rect x="6" y="1" width="4" height="1" fill="#46e5d5"/><rect x="0" y="2" width="11" height="4" fill="#2ec4b6"/><rect x="1" y="6" width="9" height="1" fill="#2ec4b6"/><rect x="2" y="7" width="7" height="1" fill="#188c82"/><rect x="3" y="8" width="5" height="1" fill="#188c82"/><rect x="4" y="9" width="3" height="1" fill="#188c82"/><rect x="5" y="10" width="1" height="1" fill="#188c82"/>
+            </svg>
+          </span>
+          <strong id="w-c2-title">Jump into a Table</strong>
+          <span id="w-c2-desc">Play classic 2 vs. 2 Whist immediately with live legality hints and an on-demand AI Coach.</span>
+        </button>
+        <button type="button" id="btn-start-guide" class="mode-card mode-guide">
+          <span class="mode-ico" aria-hidden="true">
+            <svg class="px-svg" viewBox="0 0 16 14" width="26" height="22" shape-rendering="crispEdges">
+              <rect x="1" y="2" width="6" height="10" fill="#f7f3e8"/><rect x="9" y="2" width="6" height="10" fill="#f7f3e8"/><rect x="7" y="3" width="2" height="10" fill="#a8b5d0"/><rect x="0" y="3" width="1" height="10" fill="#7c73ff"/><rect x="15" y="3" width="1" height="10" fill="#7c73ff"/><rect x="1" y="12" width="14" height="1" fill="#7c73ff"/><rect x="2" y="4" width="4" height="1" fill="#5b6680"/><rect x="2" y="6" width="4" height="1" fill="#5b6680"/><rect x="2" y="8" width="3" height="1" fill="#5b6680"/><rect x="10" y="4" width="4" height="1" fill="#5b6680"/><rect x="10" y="6" width="4" height="1" fill="#5b6680"/><rect x="10" y="8" width="3" height="1" fill="#fe5f55"/>
+            </svg>
+          </span>
+          <strong id="w-c3-title">Visual Rulebook</strong>
+          <span id="w-c3-desc">Learn book and rubber scoring, classic partnership tactics, and English/Korean terminology.</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4-Tab Visual Guide Modal -->
+  <div id="guide-modal" class="modal-backdrop">
+    <div class="modal-card modal-guide">
+      <div class="modal-header">
+        <h2 id="guide-modal-title">Whist Visual Guide</h2>
+        <button type="button" id="btn-guide-close" class="icon-close" aria-label="Close">×</button>
+      </div>
+      <nav id="guide-tabs" class="guide-tabs" role="tablist"></nav>
+      <div id="guide-body" class="guide-body"></div>
+    </div>
+  </div>
+
+  <!-- Round Summary Modal -->
+  <div id="result-modal" class="modal-backdrop">
+    <div class="modal-card modal-result" id="result-card"></div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop">
+    <div class="modal-card modal-settings">
+      <div class="modal-header">
+        <h2 id="s-title">Table Settings</h2>
+        <button type="button" id="btn-settings-close" class="icon-close" aria-label="Close">×</button>
+      </div>
+      <div class="settings-list">
+        <div class="setting-row">
+          <label id="s-diff-lbl">Bot Strength</label>
+          <div class="segmented" id="settings-diff-seg">
+            <button type="button" data-diff="casual">Casual</button>
+            <button type="button" data-diff="club">Club</button>
+            <button type="button" data-diff="master">Master</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label id="s-lang-lbl">Language</label>
+          <div class="segmented" id="settings-lang-seg">
+            <button type="button" data-lang="en">English</button>
+            <button type="button" data-lang="ko">한국어</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label id="s-speed-lbl">Bot Pace</label>
+          <div class="segmented" id="settings-speed-seg">
+            <button type="button" data-speed="relaxed">Relaxed</button>
+            <button type="button" data-speed="normal">Normal</button>
+            <button type="button" data-speed="brisk">Brisk</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label id="s-goal-lbl">Game Target</label>
+          <div class="segmented" id="settings-goal-seg">
+            <button type="button" data-goal="5">5</button>
+            <button type="button" data-goal="7">7</button>
+            <button type="button" data-goal="10">10</button>
+          </div>
+        </div>
+        <label class="setting-toggle">
+          <span id="s-honors-lbl">Classic Honors Scoring (+2 / +4)</span>
+          <input type="checkbox" id="chk-honors" />
+        </label>
+        <label class="setting-toggle">
+          <span id="s-4c-lbl">4-Color Deck (♠ ♥ ♦ ♣)</span>
+          <input type="checkbox" id="chk-four-color" />
+        </label>
+        <label class="setting-toggle">
+          <span id="s-badges-lbl">Trump Card Badges</span>
+          <input type="checkbox" id="chk-badges" checked />
+        </label>
+        <label class="setting-toggle">
+          <span id="s-hints-lbl">Live Rule Hint Bar</span>
+          <input type="checkbox" id="chk-hints" checked />
+        </label>
+        <label class="setting-toggle">
+          <span id="s-crt-lbl">CRT Scanlines</span>
+          <input type="checkbox" id="chk-crt" />
+        </label>
+        <label class="setting-toggle">
+          <span id="s-sound-lbl">Sound Effects</span>
+          <input type="checkbox" id="chk-sound" checked />
+        </label>
+      </div>
+      <div class="settings-footer">
+        <button type="button" id="btn-settings-tutorial" class="btn btn-gold">Replay 2-Min Tutorial</button>
+        <button type="button" id="btn-settings-new-hand" class="btn btn-secondary">New Hand</button>
+        <button type="button" id="btn-settings-reset" class="btn btn-ghost">Reset Match</button>
+      </div>
+      <div class="settings-meta">
+        <a href="https://github.com/wjkoh/whist" target="_blank" rel="noopener noreferrer" id="s-oss-link">Open-Source Go + WebAssembly · GitHub</a>
+        <span class="meta-sep">·</span>
+        <a href="https://wjkoh.com/mighty/" id="s-mighty-link">Also play Korean Mighty →</a>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

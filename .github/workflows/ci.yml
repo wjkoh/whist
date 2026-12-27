@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Format check
+        run: test -z "$(gofmt -l .)"
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race -count=1 ./...
+      - name: Build WASM engine
+        run: GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o ./web/whist.wasm ./cmd/whist-wasm
+      - name: Build simulation CLI
+        run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" ./cmd/whist-sim
+
+  e2e-browser:
+    name: Real-World Chrome Human-Play E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Compile Go WebAssembly Engine
+        run: |
+          GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o ./web/whist.wasm ./cmd/whist-wasm
+          GOROOT="$(go env GOROOT)"
+          if [ -f "$GOROOT/lib/wasm/wasm_exec.js" ]; then
+            cp -f "$GOROOT/lib/wasm/wasm_exec.js" ./web/wasm_exec.js
+          else
+            cp -f "$GOROOT/misc/wasm/wasm_exec.js" ./web/wasm_exec.js
+          fi
+      - name: Run Headless Chrome Human-Play E2E Suite
+        run: node ./e2e/play_e2e.mjs
+
+  nix-verify:
+    name: Nix Flake & vendorHash Drift Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      - uses: DeterminateSystems/magic-nix-cache-action@84c0677f58dcedf3b91f8223ce36a9ea5b3c84b7 # v15
+      - name: Verify flake check and sandboxed Nix build
+        run: |
+          nix flake check --no-build
+          nix build --no-link
+          nix run . -- -version

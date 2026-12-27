@@ -1,0 +1,11 @@
+# Compiled binaries and WASM outputs (built cleanly in CI/Pages)
+bin/
+web/whist.wasm
+web/wasm_exec.js
+
+# Local env and OS clutter
+.direnv/
+.DS_Store
+._*
+Thumbs.db
+result
