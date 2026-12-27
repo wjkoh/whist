@@ -104,6 +104,7 @@ export const STRINGS = {
     hintYourLead: 'Your lead. Play any card. {suit} is trump.',
     hintFollowSuit: '{suit} led. Follow suit.',
     hintFollowVoid: 'Void in {suit}. Ruff with {trump} or discard a low card.',
+    hintFollowVoidNoTrump: 'Void in {suit}. Discard any card.',
     hintBotThinking: '{name} is thinking…',
 
     reason_must_follow_suit: 'You must follow the led suit.',
@@ -271,6 +272,7 @@ export const STRINGS = {
     hintYourLead: '선공 차례입니다. 원하는 카드를 내세요. 트럼프는 {suit}입니다.',
     hintFollowSuit: '{suit} 선공. 같은 무늬를 따라 내세요.',
     hintFollowVoid: '{suit} 무늬가 없습니다. {trump}로 간하거나 낮은 카드를 버리세요.',
+    hintFollowVoidNoTrump: '{suit} 무늬가 없습니다. 아무 카드나 버리세요.',
     hintBotThinking: '{name} 생각 중…',
 
     reason_must_follow_suit: '선공 무늬를 따라 내야 합니다.',

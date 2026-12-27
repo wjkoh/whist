@@ -11,7 +11,7 @@ import {
   createCardElement,
 } from './ui/cards-svg.js?v=20261227h';
 import { GuideController, renderCardTracker } from './ui/guide.js';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227f';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227i';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -1629,10 +1629,14 @@ class WhistApp {
         msg = t(L, 'hintYourLead', { suit: s.trumpSuit });
       } else {
         const ls = s.trickLeadSuit;
-        const hasFollow = (s.hands[0] || []).some((c) => cardSuit(c) === ls);
+        const hand0 = s.hands[0] || [];
+        const hasFollow = hand0.some((c) => cardSuit(c) === ls);
+        const canRuff = ls !== s.trumpSuit && hand0.some((c) => cardSuit(c) === s.trumpSuit);
         msg = hasFollow
           ? t(L, 'hintFollowSuit', { suit: ls })
-          : t(L, 'hintFollowVoid', { suit: ls, trump: s.trumpSuit });
+          : canRuff
+          ? t(L, 'hintFollowVoid', { suit: ls, trump: s.trumpSuit })
+          : t(L, 'hintFollowVoidNoTrump', { suit: ls });
       }
     }
 
