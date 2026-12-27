@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Whist (휘스트) | Classic 4-Player Partnership Card Game</title>
+  <title>Whist | Classic 4-Player Partnership Card Game</title>
   <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
-  <link rel="stylesheet" href="./css/style.css?v=20261227t" />
+  <link rel="stylesheet" href="./css/style.css?v=20261227u" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -18,7 +18,7 @@
           <rect x="2" y="0" width="2" height="1" fill="currentColor"/><rect x="7" y="0" width="2" height="1" fill="currentColor"/><rect x="1" y="1" width="4" height="1" fill="currentColor"/><rect x="6" y="1" width="4" height="1" fill="currentColor"/><rect x="0" y="2" width="11" height="4" fill="currentColor"/><rect x="1" y="6" width="9" height="1" fill="currentColor"/><rect x="2" y="7" width="7" height="1" fill="currentColor"/><rect x="3" y="8" width="5" height="1" fill="currentColor"/><rect x="4" y="9" width="3" height="1" fill="currentColor"/><rect x="5" y="10" width="1" height="1" fill="currentColor"/>
         </svg>
       </div>
-      <h1>WHIST <span class="ko-accent">휘스트</span></h1>
+      <h1>WHIST</h1>
       <p id="loading-text">Starting Go WebAssembly AI engine…</p>
       <div class="loading-bar"><span></span></div>
     </div>
@@ -47,36 +47,45 @@
         <div id="turnup-mini-slot" class="turnup-mini-slot"></div>
       </div>
 
-      <!-- Live 13-Trick Visual Tug-of-War (Book = 6) -->
-      <div id="score-gauge" class="score-gauge">
-        <div class="score-split-head">
-          <div class="score-side-chip side-us" id="tile-us">
-            <span class="side-lbl" id="gauge-us-label">Us</span>
-            <strong class="side-num" id="gauge-us-val">0</strong>
-            <span class="side-over hidden" id="gauge-us-over"></span>
+      <!-- Unified Scoreboard Card (This Hand 13-Trick Tug-of-War + Multi-Hand Match Progress) -->
+      <div class="scoreboard-panel" id="scoreboard-panel">
+        <div id="score-gauge" class="score-gauge">
+          <div class="sb-sec-head">
+            <span id="sb-hand-lbl">This Hand</span>
+            <span class="sb-sec-sub" id="sb-hand-sub">Book 6</span>
           </div>
-          <div class="score-side-chip side-them" id="tile-them">
-            <span class="side-over hidden" id="gauge-them-over"></span>
-            <strong class="side-num" id="gauge-them-val">0</strong>
-            <span class="side-lbl" id="gauge-them-label">Them</span>
+          <div class="score-split-head">
+            <div class="score-side-chip side-us" id="tile-us">
+              <span class="side-lbl" id="gauge-us-label">Us</span>
+              <strong class="side-num" id="gauge-us-val">0</strong>
+              <span class="side-over hidden" id="gauge-us-over"></span>
+            </div>
+            <div class="score-side-chip side-them" id="tile-them">
+              <span class="side-over hidden" id="gauge-them-over"></span>
+              <strong class="side-num" id="gauge-them-val">0</strong>
+              <span class="side-lbl" id="gauge-them-label">Them</span>
+            </div>
           </div>
+          <div class="gauge-pips" id="gauge-pips" aria-label="Tricks won this hand"></div>
         </div>
-        <div class="gauge-pips" id="gauge-pips" aria-label="Tricks won this hand"></div>
-      </div>
 
-      <!-- Visual Match Progress (5-pt Game Pips + 2-Game Rubber Diamonds) -->
-      <div class="match-box" id="match-box" aria-label="Match progress">
-        <div class="match-vis-row" id="m-row-us">
-          <strong class="m-us" id="m-us-name">Us</strong>
-          <div class="match-goal-pips" id="m-us-pips" aria-hidden="true"></div>
-          <div class="mts-game-gems" id="m-us-gems" aria-hidden="true"></div>
-          <span class="m-rubbers hidden" id="m-us-rubbers"></span>
-        </div>
-        <div class="match-vis-row" id="m-row-them">
-          <strong class="m-them" id="m-them-name">Them</strong>
-          <div class="match-goal-pips" id="m-them-pips" aria-hidden="true"></div>
-          <div class="mts-game-gems" id="m-them-gems" aria-hidden="true"></div>
-          <span class="m-rubbers hidden" id="m-them-rubbers"></span>
+        <div class="match-box" id="match-box" aria-label="Match progress">
+          <div class="sb-sec-head">
+            <span id="sb-match-lbl">Match</span>
+            <span class="sb-sec-sub" id="sb-match-sub">5pt→G · 2G🏆</span>
+          </div>
+          <div class="match-vis-row" id="m-row-us">
+            <strong class="m-us" id="m-us-name">Us</strong>
+            <div class="match-goal-pips" id="m-us-pips" aria-hidden="true"></div>
+            <div class="mts-game-gems" id="m-us-gems" aria-hidden="true"></div>
+            <span class="m-rubbers hidden" id="m-us-rubbers"></span>
+          </div>
+          <div class="match-vis-row" id="m-row-them">
+            <strong class="m-them" id="m-them-name">Them</strong>
+            <div class="match-goal-pips" id="m-them-pips" aria-hidden="true"></div>
+            <div class="mts-game-gems" id="m-them-gems" aria-hidden="true"></div>
+            <span class="m-rubbers hidden" id="m-them-rubbers"></span>
+          </div>
         </div>
       </div>
 
@@ -133,14 +142,7 @@
       </div>
 
       <main class="table-stage" id="table-stage">
-        <!-- 3 AI Seats: West (1), North Partner (2), East (3) -->
-        <div class="seats-layer">
-          <section class="seat seat-1" id="seat-1" data-seat="1"></section>
-          <section class="seat seat-2" id="seat-2" data-seat="2"></section>
-          <section class="seat seat-3" id="seat-3" data-seat="3"></section>
-        </div>
-
-        <!-- Compact Visual Mobile/Tablet Team Bar (Match Pips + 13-Trick Tug-of-War) -->
+        <!-- Compact Visual Mobile/Tablet Team Bar (Directly above opponent seats) -->
         <div class="mobile-team-strip" id="mobile-team-strip" aria-label="Team scoreboard">
           <div class="mts-row">
             <span class="mts-side mts-us" id="mts-us">Us 0</span>
@@ -154,6 +156,13 @@
             <span class="mts-side mts-them" id="mts-them">0 Them</span>
           </div>
           <div class="gauge-pips mts-pips" id="m-trick-pips" aria-hidden="true"></div>
+        </div>
+
+        <!-- 3 AI Seats: West (1), North Partner (2), East (3) -->
+        <div class="seats-layer">
+          <section class="seat seat-1" id="seat-1" data-seat="1"></section>
+          <section class="seat seat-2" id="seat-2" data-seat="2"></section>
+          <section class="seat seat-3" id="seat-3" data-seat="3"></section>
         </div>
 
         <div id="table-banner" class="table-banner hidden"></div>
@@ -213,7 +222,7 @@
   <div id="welcome-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="w-title">
     <div class="modal-card modal-welcome">
       <div class="welcome-top">
-        <span class="welcome-eyebrow" id="w-eyebrow">CLASSIC 4-PLAYER PARTNERSHIP CARD GAME</span>
+        <span class="welcome-eyebrow" id="w-eyebrow">CLASSIC 4-PLAYER PARTNERSHIP WHIST</span>
         <div class="welcome-lang-switch">
           <button type="button" class="pill-toggle active" data-set-lang="en">English</button>
           <button type="button" class="pill-toggle" data-set-lang="ko">한국어</button>
@@ -226,7 +235,7 @@
         </div>
         <div class="welcome-copy">
           <h2 id="w-title">Whist</h2>
-          <p id="w-lead">Team up with Partner Mina across the table, read the turned-up trump, count books past 6 tricks, and race to 5 points against Go WebAssembly AI bots.</p>
+          <p id="w-lead">Partner with Mina across the table, read the turned-up trump, and race to 5 points against Go WebAssembly AI.</p>
           <div class="welcome-diff-row">
             <span id="w-diff-label">Bot Strength</span>
             <div class="segmented" id="welcome-diff-seg">
@@ -268,6 +277,13 @@
           <span id="w-c3-desc">Card ranks, book and rubber scoring, tactics, and EN/KO glossary.</span>
         </button>
       </div>
+      <div class="welcome-colophon">
+        <a href="https://wjkoh.com" target="_blank" rel="noopener noreferrer" id="w-author-link">Built by Woojong Koh</a>
+        <span class="meta-sep">·</span>
+        <a href="https://github.com/wjkoh/whist" target="_blank" rel="noopener noreferrer" id="w-oss-link">GitHub</a>
+        <span class="meta-sep">·</span>
+        <a href="https://wjkoh.com/mighty/" id="w-cross-link">Play Korean Mighty →</a>
+      </div>
     </div>
   </div>
 
@@ -297,8 +313,8 @@
       </div>
       <div class="settings-list">
         <div class="setting-row">
-          <label id="s-diff-lbl">Bot Strength</label>
-          <div class="segmented" id="settings-diff-seg">
+          <span class="setting-label" id="s-diff-lbl">Bot Strength</span>
+          <div class="segmented" id="settings-diff-seg" role="group" aria-labelledby="s-diff-lbl">
             <button type="button" data-diff="adaptive" class="active">Adaptive</button>
             <button type="button" data-diff="casual">Casual</button>
             <button type="button" data-diff="club">Club</button>
@@ -306,23 +322,23 @@
           </div>
         </div>
         <div class="setting-row">
-          <label id="s-lang-lbl">Language</label>
-          <div class="segmented" id="settings-lang-seg">
+          <span class="setting-label" id="s-lang-lbl">Language</span>
+          <div class="segmented" id="settings-lang-seg" role="group" aria-labelledby="s-lang-lbl">
             <button type="button" data-lang="en">English</button>
             <button type="button" data-lang="ko">한국어</button>
           </div>
         </div>
         <div class="setting-row">
-          <label id="s-speed-lbl">Bot Pace</label>
-          <div class="segmented" id="settings-speed-seg">
+          <span class="setting-label" id="s-speed-lbl">Bot Pace</span>
+          <div class="segmented" id="settings-speed-seg" role="group" aria-labelledby="s-speed-lbl">
             <button type="button" data-speed="relaxed">Relaxed</button>
             <button type="button" data-speed="normal">Normal</button>
             <button type="button" data-speed="brisk">Brisk</button>
           </div>
         </div>
         <div class="setting-row">
-          <label id="s-goal-lbl">Game Target</label>
-          <div class="segmented" id="settings-goal-seg">
+          <span class="setting-label" id="s-goal-lbl">Game Target</span>
+          <div class="segmented" id="settings-goal-seg" role="group" aria-labelledby="s-goal-lbl">
             <button type="button" data-goal="5">5</button>
             <button type="button" data-goal="7">7</button>
             <button type="button" data-goal="10">10</button>
@@ -375,7 +391,9 @@
         <button type="button" id="btn-settings-reset" class="btn btn-ghost">Reset Match</button>
       </div>
       <div class="settings-meta">
-        <a href="https://github.com/wjkoh/whist" target="_blank" rel="noopener noreferrer" id="s-oss-link">Open-Source Go + WASM · GitHub</a>
+        <a href="https://wjkoh.com" target="_blank" rel="noopener noreferrer" id="s-author-link">Built by Woojong Koh</a>
+        <span class="meta-sep">·</span>
+        <a href="https://github.com/wjkoh/whist" target="_blank" rel="noopener noreferrer" id="s-oss-link">GitHub</a>
         <span class="meta-sep">·</span>
         <a href="https://wjkoh.com/mighty/" id="s-mighty-link">Play Korean Mighty →</a>
       </div>
@@ -383,6 +401,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261227t"></script>
+  <script type="module" src="./js/app.js?v=20261227u"></script>
 </body>
 </html>

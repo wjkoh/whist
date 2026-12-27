@@ -1,17 +1,17 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261227t';
-import { sound } from './audio/sound.js?v=20261227t';
-import { bgm } from './audio/bgm.js?v=20261227t';
+import { TableGL } from './webgl/table-gl.js?v=20261227u';
+import { sound } from './audio/sound.js?v=20261227u';
+import { bgm } from './audio/bgm.js?v=20261227u';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261227t';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227t';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227t';
+} from './ui/cards-svg.js?v=20261227u';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227u';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227u';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -36,7 +36,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261227t');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261227u');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -117,7 +117,6 @@ class WhistApp {
     this.coachTurnKey = '';
     this.coachPending = false;
     this.coachRequestId = 0;
-    this.seatBubbles = ['', '', '', ''];
     this.bannerTimer = 0;
     this.lastAiAdaptation = null;
     this.renderedTrickCards = new Map();
@@ -133,6 +132,7 @@ class WhistApp {
         onClose: () => {
           if (!document.getElementById('welcome-modal').classList.contains('open')) {
             this.advanceBotsIfNeeded();
+            this.maybeAutoCoach();
           }
         },
       }
@@ -321,7 +321,9 @@ class WhistApp {
 
       await this.startNewRound({ silent: true, pauseBots: false });
     } catch (err) {
-      document.getElementById('loading-text').textContent = `Engine error: ${err.message}`;
+      document.getElementById('loading-text').textContent = t(this.prefs.lang, 'bannerEngineError', {
+        msg: err.message,
+      });
     }
   }
 
@@ -599,15 +601,10 @@ class WhistApp {
   applyPrefsToUI() {
     const L = this.prefs.lang;
     document.documentElement.lang = L;
-    document.title =
-      L === 'ko'
-        ? '휘스트 (Whist) | 클래식 4인 파트너십 카드 게임'
-        : 'Whist | Classic 4-Player Partnership Card Game';
     sound.setMuted(!this.prefs.soundOn);
     bgm.setEnabled(!!this.prefs.bgmOn);
     this.tableGL.setCrt(!!this.prefs.crtOn);
 
-    document.getElementById('loading-text').textContent = t(L, 'loadingWasm');
     document.getElementById('btn-brand').title = t(L, 'titleBrand');
     document.getElementById('lbl-coach').textContent = t(L, 'btnCoach');
     document.getElementById('lbl-tracker').textContent = t(L, 'btnTracker');
@@ -681,8 +678,21 @@ class WhistApp {
     document.getElementById('btn-settings-tutorial').textContent = t(L, 'btnReplayTutorial');
     document.getElementById('btn-settings-new-hand').textContent = t(L, 'btnNewHand');
     document.getElementById('btn-settings-reset').textContent = t(L, 'btnResetScores');
+    document.getElementById('s-author-link').textContent = t(L, 'footerAuthor');
     document.getElementById('s-oss-link').textContent = t(L, 'footerOpenSource');
-    document.getElementById('s-mighty-link').textContent = t(L, 'footerAlsoPlay');
+    const mightyUrl = L === 'ko' ? 'https://wjkoh.com/mighty/?lang=ko' : 'https://wjkoh.com/mighty/';
+    const sMighty = document.getElementById('s-mighty-link');
+    sMighty.textContent = t(L, 'footerAlsoPlay');
+    sMighty.href = mightyUrl;
+    const wAuthor = document.getElementById('w-author-link');
+    if (wAuthor) wAuthor.textContent = t(L, 'footerAuthor');
+    const wOss = document.getElementById('w-oss-link');
+    if (wOss) wOss.textContent = t(L, 'footerOpenSource');
+    const wCross = document.getElementById('w-cross-link');
+    if (wCross) {
+      wCross.textContent = t(L, 'footerAlsoPlay');
+      wCross.href = mightyUrl;
+    }
 
     const speedNames = { relaxed: t(L, 'speedRelaxed'), normal: t(L, 'speedNormal'), brisk: t(L, 'speedBrisk') };
     document.querySelectorAll('#settings-speed-seg button').forEach((b) => {
@@ -816,14 +826,13 @@ class WhistApp {
 
   // ==================== ROUND LIFECYCLE ====================
   async startNewRound({ silent = false, pauseBots = false } = {}) {
-    this.runToken++;
+    const tok = ++this.runToken;
     this.coachRequestId++;
     this.coachPending = false;
     this.botBusy = false;
     this.actionBusy = false;
     this.trickFreeze = null;
     this.freezeDisplayState = null;
-    this.seatBubbles = ['', '', '', ''];
     this.clearBanner();
     this.hideCoach();
     this.closeModal('result-modal');
@@ -836,6 +845,7 @@ class WhistApp {
       roundNumber: this.prefs.roundNumber,
       match: this.prefs.match,
     });
+    if (tok !== this.runToken) return;
     this.ingestResponse(resp);
     this.tableGL.setMood('playing');
     if (!silent) {
@@ -858,7 +868,7 @@ class WhistApp {
   }
 
   async startTutorial() {
-    this.runToken++;
+    const tok = ++this.runToken;
     this.coachRequestId++;
     this.coachPending = false;
     this.tutorialMode = true;
@@ -866,7 +876,6 @@ class WhistApp {
     this.actionBusy = false;
     this.trickFreeze = null;
     this.freezeDisplayState = null;
-    this.seatBubbles = ['', '', '', ''];
     this.clearBanner();
     this.hideCoach();
     this.closeModal('result-modal');
@@ -874,6 +883,7 @@ class WhistApp {
     if (slots) slots.className = 'trick-slots';
 
     const resp = await this.engine.call({ op: 'newTutorial' });
+    if (tok !== this.runToken) return;
     this.ingestResponse(resp);
     this.tableGL.setMood('playing');
     sound.cardDeal();
@@ -968,7 +978,7 @@ class WhistApp {
     } catch (err) {
       if (tok === this.runToken) {
         if (player === 0) this.actionBusy = false;
-        this.showBanner(err.message || 'Play error', 'crimson', 2200);
+        this.showBanner(err.message || t(this.prefs.lang, 'bannerPlayError'), 'crimson', 2200);
       }
       return;
     }
@@ -984,7 +994,7 @@ class WhistApp {
       this.triggerScreenShake('sm');
       const [gx, gy] = SEAT_GL_COORDS[player] || [0.5, 0.5];
       this.tableGL.triggerEffect('mighty', gx, gy);
-      this.spawnImpactPopup(L === 'ko' ? '트럼프 제압!' : 'RUFF!', 'gold', 50, 42);
+      this.spawnImpactPopup(t(L, 'impactRuff'), 'gold', 50, 42);
     } else {
       sound.cardSnap();
     }
@@ -995,6 +1005,7 @@ class WhistApp {
       this.freezeDisplayState = {
         ...this.state,
         hands: nextState.hands,
+        turnUpVisible: nextState.turnUpVisible,
       };
       this.trickFreeze = completed;
       this.ingestResponse(resp);
@@ -1024,7 +1035,7 @@ class WhistApp {
 
       if (overBook) {
         this.spawnImpactPopup(
-          L === 'ko' ? `북 +${teamTricks - 6}!` : `BOOK +${teamTricks - 6}!`,
+          t(L, 'impactOverBook', { pts: teamTricks - 6 }),
           winTeam === 0 ? 'jade' : 'crimson',
           50,
           44
@@ -1249,7 +1260,7 @@ class WhistApp {
         })}</div>`
       : '';
 
-    const fmtGR = (g, r) => (L === 'ko' ? `${g}게임 ${r}러버` : `${g}G ${r}R`);
+    const fmtGR = (g, r) => t(L, 'matchGamesRubbersShort', { g, r });
     const usMatchMeta =
       m.games[0] > 0 || m.rubbers[0] > 0
         ? `${m.points[0]}/${m.gameGoal} · ${fmtGR(m.games[0], m.rubbers[0])}`
@@ -1526,6 +1537,13 @@ class WhistApp {
       miniSlot.classList.add('hidden');
     }
 
+    // Unified Scoreboard section labels
+    const m = s.match;
+    document.getElementById('sb-hand-lbl').textContent = t(L, 'sbHandLabel');
+    document.getElementById('sb-hand-sub').textContent = t(L, 'sbHandBook');
+    document.getElementById('sb-match-lbl').textContent = t(L, 'sbMatchLabel');
+    document.getElementById('sb-match-sub').textContent = t(L, 'matchRoadCompact', { goal: m.gameGoal || 5 });
+
     // 13-Trick Visual Tug-of-War (pure pips + color-coded counts)
     const usTricks = s.tricksWonByTeam[0];
     const themTricks = s.tricksWonByTeam[1];
@@ -1549,7 +1567,6 @@ class WhistApp {
     document.getElementById('tile-us').classList.toggle('is-blazing', usTricks >= 7);
 
     // Visual Match Progress (5-pt Game Pips + 2-Game Rubber Diamonds)
-    const m = s.match;
     const matchLeader = this.getMatchLeader(m);
     const matchBox = document.getElementById('match-box');
     if (matchBox) matchBox.title = this.getMatchGoalNote(m, L);
@@ -1874,7 +1891,7 @@ class WhistApp {
           const ghost = document.createElement('button');
           ghost.type = 'button';
           ghost.className = 'playing-card card-size-hand card-staged-ghost';
-          ghost.dataset.cardId = String(card);
+          ghost.dataset.card = String(card);
           ghost.setAttribute('aria-pressed', 'true');
           ghost.setAttribute('aria-label', formatCardText(card));
           ghost.innerHTML = '<span class="ghost-return-ico" aria-hidden="true">↩</span>';
@@ -1978,7 +1995,7 @@ class WhistApp {
       }
     }
 
-    document.getElementById('hint-strip-text').textContent = msg;
+    textEl.textContent = msg;
   }
 
   sleep(ms) {

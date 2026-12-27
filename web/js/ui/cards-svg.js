@@ -157,6 +157,7 @@ export function createCardElement(card, opts = {}) {
 
   const s = cardSuit(card);
   const r = cardRank(card);
+  if (s < 0 || s > 3 || r < 0 || r > 12) return el;
   const isTrump = trump >= 0 && s === trump;
   const isTrumpHonor = isTrump && r >= 9;
   const isTurnUp = turnUpVisible && card === turnUpCard;

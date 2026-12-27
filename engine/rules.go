@@ -123,10 +123,24 @@ func NewRound(dealer, roundNumber int, match MatchScore, rng *rand.Rand, customD
 	if roundNumber <= 0 {
 		roundNumber = 1
 	}
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
 	d := ((dealer % NumPlayers) + NumPlayers) % NumPlayers
 
 	var deck []Card
-	if len(customDeck) == DeckSize {
+	validCustom := len(customDeck) == DeckSize
+	if validCustom {
+		var seen [DeckSize]bool
+		for _, c := range customDeck {
+			if c < 0 || int(c) >= DeckSize || seen[c] {
+				validCustom = false
+				break
+			}
+			seen[c] = true
+		}
+	}
+	if validCustom {
 		deck = make([]Card, DeckSize)
 		copy(deck, customDeck)
 	} else {
@@ -208,7 +222,7 @@ func AnalyzeHandLegality(state *State, player int) LegalAnalysis {
 		LegalCards: []Card{},
 		Reasons:    map[Card]string{},
 	}
-	if state.Phase != PhasePlaying || state.CurrentPlayer != player {
+	if state.Phase != PhasePlaying || player < 0 || player >= NumPlayers || state.CurrentPlayer != player {
 		return res
 	}
 	hand := state.Hands[player]
@@ -314,7 +328,16 @@ func applyPlayInPlace(s *State, player int, card Card, recordDetails bool) {
 		s.TrickLeadSuit = card.Suit()
 	}
 
-	wasRuff := !isLeader && card.Suit() == s.TrumpSuit && s.TrickLeadSuit != s.TrumpSuit
+	wasRuff := false
+	if !isLeader && card.Suit() == s.TrumpSuit && s.TrickLeadSuit != s.TrumpSuit {
+		highestPriorTrump := Rank(-1)
+		for _, pl := range s.CurrentTrick {
+			if pl.Card.Suit() == s.TrumpSuit && pl.Card.Rank() > highestPriorTrump {
+				highestPriorTrump = pl.Card.Rank()
+			}
+		}
+		wasRuff = card.Rank() > highestPriorTrump
+	}
 	s.CurrentTrick = append(s.CurrentTrick, TrickPlay{Player: player, Card: card})
 
 	if recordDetails {
@@ -418,6 +441,9 @@ func scoreRound(s *State) RoundResult {
 	totalDelta[winTeam] += trickPts[winTeam]
 	if s.Match.Points[winTeam] >= goal {
 		gameWonBy = winTeam
+	} else if other := 1 - winTeam; s.Match.Points[other] >= goal {
+		// Guard against mid-match GameGoal reduction stranding the other team above goal
+		gameWonBy = other
 	}
 
 	// Apply honor points only if game not already won by tricks

@@ -269,15 +269,41 @@ button,
 .contract-pill .c-declarer { display: block; font-size: 13px; color: var(--ink-muted); margin-top: 2px; }
 .turnup-mini-slot { display: flex; justify-content: center; }
 
-/* Live 13-Trick Book Gauge */
-.score-gauge {
-  padding: 10px;
+/* Unified Scoreboard Panel (This Hand + Match Progress) */
+.scoreboard-panel {
+  padding: 9px 10px;
   background: var(--well);
   border: 3px solid var(--ink-outline);
   box-shadow: inset 3px 3px 0 #0d1017, inset -2px -2px 0 #2e3647, 0 4px 0 var(--ink-outline);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+}
+
+.sb-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+}
+.sb-sec-sub {
+  color: var(--amber-bright);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+/* Live 13-Trick Book Gauge */
+.score-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
 .score-split-head {
@@ -356,13 +382,11 @@ button,
 
 /* Visual Match Progress (5-pt Game Pips + 2-Game Rubber Diamonds) */
 .match-box {
-  padding: 8px 9px;
-  background: var(--well);
-  border: 3px solid var(--ink-outline);
-  box-shadow: inset 2px 2px 0 #0d1017, 0 4px 0 var(--ink-outline);
+  padding-top: 8px;
+  border-top: 2px solid #263044;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .match-vis-row {
@@ -564,8 +588,6 @@ button,
   flex-direction: column;
   gap: 6px;
 }
-.ai-meter-mode { display: none; }
-
 .ai-meter-box.meter-pulse { animation: scorePop 0.34s steps(4); }
 
 .ai-meter-head {
@@ -1458,6 +1480,25 @@ button,
   box-shadow: inset 3px 3px 0 var(--chassis-hi), inset -3px -3px 0 #161a24, 0 10px 0 var(--ink-outline);
   padding: 26px 28px;
 }
+.welcome-colophon {
+  margin-top: 12px;
+  padding-top: 9px;
+  border-top: 2px solid #232a38;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+.welcome-colophon a {
+  color: #a9b8d4;
+  text-decoration: none;
+  font-weight: 600;
+}
+.welcome-colophon a:hover { color: var(--amber-bright); text-decoration: underline; }
+
 .modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .modal-header h2 { margin: 0; font-size: 22px; color: var(--amber-bright); text-shadow: 2px 2px 0 var(--ink-outline); }
 
@@ -1632,9 +1673,11 @@ button,
 
   .center-arena { width: min(680px, 56vw); height: min(470px, 56vh); }
   .player-area { max-width: 1440px; gap: 22px; }
-  .player-hand { min-height: 224px; max-width: 1200px; }
-  .card-size-hand { width: 132px; height: 186px; margin-left: -34px; }
-  .player-hand:has(.playing-card:nth-child(11)) .card-size-hand { margin-left: -46px; }
+  .player-hand { min-height: 224px; max-width: 1120px; gap: 16px; }
+  .player-hand[data-dense="1"] { gap: 12px; }
+  .card-size-hand { width: 132px; height: 186px; }
+  .suit-cluster .card-size-hand:not(:first-child) { margin-left: -56px; }
+  .player-hand[data-dense="1"] .suit-cluster .card-size-hand:not(:first-child) { margin-left: -72px; }
   .card-size-hand .card-corner .rank { font-size: 24px; }
   .card-size-hand .center-ace svg { width: 64px; height: 64px; }
   .card-size-hand .center-num svg { width: 52px; height: 52px; }
@@ -1649,7 +1692,6 @@ button,
   .hud-rail { width: 256px; padding: 12px; gap: 10px; }
   .brand-mark { width: 38px; height: 38px; }
   .brand-text strong { font-size: 19px; }
-  .tile-num { font-size: 26px; }
   .hud-btn { height: 40px; font-size: 13.5px; }
   .seat-card { min-width: 176px; padding: 6px 11px 6px 6px; }
   .seat-avatar-wrap { width: 48px; height: 48px; }
@@ -1660,9 +1702,11 @@ button,
   .trick-book.book-h img { width: 18px; height: 25px; }
   .trick-book:first-child, .trick-book.after-gap { margin-left: 0; }
   .center-arena { width: min(480px, 52vw); height: min(330px, 48vh); }
-  .player-hand { min-height: 162px; padding: 20px 10px 10px; }
-  .card-size-hand { width: 96px; height: 136px; margin-left: -28px; }
-  .player-hand:has(.playing-card:nth-child(11)) .card-size-hand { margin-left: -40px; }
+  .player-hand { min-height: 162px; padding: 20px 10px 10px; gap: 12px; }
+  .player-hand[data-dense="1"] { gap: 9px; }
+  .card-size-hand { width: 96px; height: 136px; }
+  .suit-cluster .card-size-hand:not(:first-child) { margin-left: -42px; }
+  .player-hand[data-dense="1"] .suit-cluster .card-size-hand:not(:first-child) { margin-left: -54px; }
   .card-size-hand .card-corner .rank { font-size: 17px; }
   .card-size-hand .center-ace svg { width: 44px; height: 44px; }
   .card-size-hand .center-num svg { width: 34px; height: 34px; }
@@ -1684,7 +1728,7 @@ button,
   .contract-pill { padding: 5px 10px; flex-direction: row; gap: 8px; }
   .contract-pill .c-giruda { font-size: 13px; display: inline; }
   .contract-pill .c-declarer { display: inline; margin-left: 6px; font-size: 11px; }
-  .turnup-mini-slot, .score-gauge, .match-box { display: none !important; }
+  .turnup-mini-slot, .scoreboard-panel, .score-gauge, .match-box { display: none !important; }
   .mobile-team-strip { display: flex; }
   .ai-meter-box { padding: 3px 6px; gap: 3px; border-width: 2px; box-shadow: none; flex-shrink: 0; }
   .ai-meter-mode { display: none; }
@@ -1962,7 +2006,8 @@ button,
   .welcome-diff-row .segmented,
   .setting-row .segmented { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
   .segmented button { padding: 6px 5px; font-size: 11px; white-space: nowrap; text-align: center; }
-  .welcome-cards { gap: 7px; }
+  .welcome-cards { gap: 6px; }
+  .welcome-colophon { margin-top: 7px; padding-top: 6px; font-size: 10px; gap: 5px; }
   .mode-card {
     display: grid;
     grid-template-columns: 30px 1fr;

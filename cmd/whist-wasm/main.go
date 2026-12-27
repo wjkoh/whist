@@ -21,7 +21,7 @@ type apiRequest struct {
 	Player     int               `json:"player,omitempty"`
 	Difficulty engine.Difficulty `json:"difficulty,omitempty"`
 	AILevel    *int              `json:"aiLevel,omitempty"`
-	Card       engine.Card       `json:"card,omitempty"`
+	Card       *engine.Card      `json:"card,omitempty"`
 }
 
 type apiResponse struct {
@@ -69,7 +69,10 @@ func handleCall(_ js.Value, args []js.Value) (out any) {
 		if req.Player < 0 || req.Player >= engine.NumPlayers {
 			return encodeResp(apiResponse{OK: false, Error: "invalid player"})
 		}
-		st, err := engine.ApplyPlay(req.State, req.Player, req.Card)
+		if req.Card == nil {
+			return encodeResp(apiResponse{OK: false, Error: "card required"})
+		}
+		st, err := engine.ApplyPlay(req.State, req.Player, *req.Card)
 		if err != nil {
 			return encodeResp(apiResponse{OK: false, Error: err.Error()})
 		}

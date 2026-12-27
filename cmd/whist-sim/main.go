@@ -18,8 +18,8 @@ var version = "0.1.0"
 func main() {
 	showVer := flag.Bool("version", false, "print version and exit")
 	games := flag.Int("games", 200, "number of 13-trick Whist hands to simulate")
-	diffFlag := flag.String("difficulty", "club", "bot difficulty: casual, club, master")
-	benchmark := flag.Bool("benchmark", false, "pit Team 0 (Master) vs Team 1 (Casual)")
+	diffFlag := flag.String("difficulty", "club", "bot difficulty: adaptive, casual, club, master")
+	benchmark := flag.Bool("benchmark", false, "pit Team 0 (-difficulty, default master) vs Team 1 (Casual)")
 	seed := flag.Uint64("seed", 42, "base PRNG seed")
 	flag.Parse()
 
@@ -34,9 +34,9 @@ func main() {
 
 	diff := engine.Difficulty(*diffFlag)
 	switch diff {
-	case engine.DifficultyCasual, engine.DifficultyClub, engine.DifficultyMaster:
+	case engine.DifficultyAdaptive, engine.DifficultyCasual, engine.DifficultyClub, engine.DifficultyMaster:
 	default:
-		fmt.Fprintf(os.Stderr, "error: invalid -difficulty %q (use casual, club, or master)\n", *diffFlag)
+		fmt.Fprintf(os.Stderr, "error: invalid -difficulty %q (use adaptive, casual, club, or master)\n", *diffFlag)
 		os.Exit(2)
 	}
 	workers := runtime.NumCPU()
@@ -72,7 +72,11 @@ func main() {
 					d := diff
 					if *benchmark {
 						if engine.TeamOf(p) == 0 {
-							d = engine.DifficultyMaster
+							if diff == engine.DifficultyCasual {
+								d = engine.DifficultyMaster
+							} else {
+								d = diff
+							}
 						} else {
 							d = engine.DifficultyCasual
 						}

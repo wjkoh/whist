@@ -42,6 +42,8 @@ jobs:
           else
             cp -f "$GOROOT/misc/wasm/wasm_exec.js" ./web/wasm_exec.js
           fi
+      - name: Run EN/KO i18n Parity & Coverage Audit
+        run: node ./e2e/i18n_audit.mjs
       - name: Run Headless Chrome Human-Play E2E Suite
         run: node ./e2e/play_e2e.mjs
       - name: Run Mobile Touch & Responsive Layout E2E Suite
