@@ -9,7 +9,7 @@ import {
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js';
+} from './ui/cards-svg.js?v=20261227h';
 import { GuideController, renderCardTracker } from './ui/guide.js';
 import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227f';
 

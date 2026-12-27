@@ -252,9 +252,8 @@ export function createCardElement(card, opts = {}) {
   } else if (r >= 9 && r <= 11) {
     centerHtml = `
       <span class="card-center center-court">
-        ${courtPixelSvg(r, size === 'mini' ? 18 : size === 'guide' ? 30 : size === 'trick' ? 38 : 45, size === 'mini' ? 13 : size === 'guide' ? 22 : size === 'trick' ? 28 : 33)}
         <span class="court-letter">${rankLabel}</span>
-        ${suitPixelSvg(s, size === 'mini' ? 10 : size === 'guide' ? 17 : size === 'trick' ? 20 : 22)}
+        ${suitPixelSvg(s, size === 'mini' ? 12 : size === 'guide' ? 20 : size === 'trick' ? 24 : 28)}
       </span>
     `;
   } else {
