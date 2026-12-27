@@ -44,3 +44,23 @@ func TestFullSelfPlayInvariants(t *testing.T) {
 		t.Fatalf("expected Club team to outperform Casual team, won only %d/%d", team0Wins, numHands)
 	}
 }
+
+func TestAdaptiveLevelScaling(t *testing.T) {
+	if got := ResolveEffectiveLevel(DifficultyAdaptive, 120); got != 100 {
+		t.Fatalf("expected clamp to 100, got %d", got)
+	}
+	if got := ResolveEffectiveLevel(DifficultyAdaptive, -5); got != 50 {
+		t.Fatalf("expected default 50 for negative adaptive level, got %d", got)
+	}
+	rng := rand.New(rand.NewPCG(777, 888))
+	st := NewRound(0, 1, MatchScore{GameGoal: 5}, rng, nil)
+	for _, lvl := range []int{5, 35, 65, 95} {
+		dec := ComputeDecisionWithLevel(st, st.CurrentPlayer, DifficultyAdaptive, lvl, rng)
+		if dec.Card == NoCard {
+			t.Fatalf("adaptive level %d returned NoCard", lvl)
+		}
+		if _, err := ApplyPlay(st, st.CurrentPlayer, dec.Card); err != nil {
+			t.Fatalf("adaptive level %d produced illegal card: %v", lvl, err)
+		}
+	}
+}

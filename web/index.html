@@ -92,6 +92,16 @@
         </div>
       </div>
 
+      <!-- Live AI Intelligence Meter -->
+      <div class="ai-meter-box" id="ai-meter-box">
+        <div class="ai-meter-head">
+          <span class="ai-meter-mode" id="ai-meter-mode">ADAPTIVE</span>
+          <span class="ai-meter-lvl" id="ai-meter-lvl">Club LV.50</span>
+          <span class="ai-meter-delta hidden" id="ai-meter-delta"></span>
+        </div>
+        <div class="ai-meter-segments" id="ai-meter-segments" aria-hidden="true"></div>
+      </div>
+
       <!-- Action Keys -->
       <div class="hud-actions">
         <button type="button" id="btn-coach" class="hud-btn hud-btn-cyan" disabled>
@@ -209,8 +219,9 @@
           <div class="welcome-diff-row">
             <span id="w-diff-label">Bot Strength</span>
             <div class="segmented" id="welcome-diff-seg">
+              <button type="button" data-diff="adaptive" class="active">Adaptive</button>
               <button type="button" data-diff="casual">Casual</button>
-              <button type="button" data-diff="club" class="active">Club</button>
+              <button type="button" data-diff="club">Club</button>
               <button type="button" data-diff="master">Master</button>
             </div>
           </div>
@@ -277,6 +288,7 @@
         <div class="setting-row">
           <label id="s-diff-lbl">Bot Strength</label>
           <div class="segmented" id="settings-diff-seg">
+            <button type="button" data-diff="adaptive" class="active">Adaptive</button>
             <button type="button" data-diff="casual">Casual</button>
             <button type="button" data-diff="club">Club</button>
             <button type="button" data-diff="master">Master</button>

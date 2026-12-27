@@ -185,14 +185,16 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  gap: 9px;
+  padding: 11px 12px;
   background: #212632;
   border-right: 4px solid var(--ink-outline);
   box-shadow: inset -3px 0 0 #161a24, inset 3px 0 0 #374054, 6px 0 0 rgba(0, 0, 0, 0.35);
   z-index: 30;
   overflow-y: auto;
+  scrollbar-width: none;
 }
+.hud-rail::-webkit-scrollbar { display: none; }
 
 .hud-brand-row { display: flex; }
 
@@ -232,7 +234,7 @@ body {
 
 /* Trump & Turn-Up Card Plaque */
 .contract-pill {
-  padding: 11px 12px;
+  padding: 8px 10px;
   background: var(--well);
   border: 3px solid var(--ink-outline);
   box-shadow: inset 3px 3px 0 #0d1017, inset -2px -2px 0 #2e3647, 0 4px 0 var(--ink-outline);
@@ -241,7 +243,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .contract-pill .c-giruda { display: block; font-size: 20px; color: var(--amber-bright); text-shadow: 2px 2px 0 var(--ink-outline); }
@@ -359,6 +361,64 @@ body {
 .match-head { font-size: 10.5px; color: var(--ink-muted); border-bottom: 2px solid #262e40; padding-bottom: 4px; }
 .m-us { color: var(--jade-bright); }
 .m-them { color: var(--crimson-bright); }
+
+/* Live AI Intelligence Meter */
+.ai-meter-box {
+  padding: 9px 11px;
+  background: var(--well);
+  border: 3px solid var(--ink-outline);
+  box-shadow: inset 2px 2px 0 #0d1017, 0 4px 0 var(--ink-outline);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ai-meter-box.meter-pulse { animation: scorePop 0.34s steps(4); }
+
+.ai-meter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ai-meter-mode { color: var(--ink-muted); font-weight: 700; font-size: 10px; letter-spacing: 0.04em; }
+.ai-meter-lvl  { font-weight: 700; font-size: 12px; color: var(--amber-bright); margin-left: auto; }
+
+.ai-meter-delta {
+  padding: 1px 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 2px solid var(--ink-outline);
+}
+.ai-meter-delta.delta-up   { background: var(--crimson); color: #ffffff; }
+.ai-meter-delta.delta-down { background: var(--jade); color: #052622; }
+
+.ai-meter-segments {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 3px;
+  height: 11px;
+}
+
+.ai-seg {
+  background: #141925;
+  border: 1px solid #262f42;
+}
+
+.ai-meter-box.tier-rookie .ai-meter-lvl      { color: var(--jade-bright); }
+.ai-meter-box.tier-parlor .ai-meter-lvl      { color: var(--cyan-bright); }
+.ai-meter-box.tier-club .ai-meter-lvl        { color: var(--amber-bright); }
+.ai-meter-box.tier-master .ai-meter-lvl      { color: var(--crimson-bright); }
+.ai-meter-box.tier-gm .ai-meter-lvl          { color: #b8afff; }
+
+.ai-meter-box.tier-rookie .ai-seg.is-on { background: var(--jade-bright); border-color: var(--jade-lip); }
+.ai-meter-box.tier-parlor .ai-seg.is-on { background: var(--cyan-bright); border-color: var(--cyan-lip); }
+.ai-meter-box.tier-club .ai-seg.is-on   { background: var(--amber-bright); border-color: var(--amber-lip); }
+.ai-meter-box.tier-master .ai-seg.is-on { background: var(--crimson-bright); border-color: var(--crimson-lip); }
+.ai-meter-box.tier-gm .ai-seg.is-on     { background: #9b87ff; border-color: var(--indigo-lip); }
 
 /* Action Keys */
 .hud-actions { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
@@ -536,40 +596,76 @@ body {
 .trick-book-stack {
   display: inline-flex;
   align-items: center;
-  padding: 6px 10px 6px 14px;
-  min-height: 40px;
+  padding: 6px 10px 8px 10px;
+  min-height: 44px;
   background: rgba(13, 16, 23, 0.45);
   border: 2px solid rgba(255, 255, 255, 0.12);
   pointer-events: auto;
   cursor: default;
 }
 
+/* Option B: 90-degree alternating vertical/horizontal 4-card packets with Book gap */
 .trick-book {
-  width: 22px;
-  height: 30px;
-  margin-left: -9px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: -6px;
   border: 2px solid var(--ink-outline);
-  box-shadow: 0 3px 0 var(--ink-outline);
+  box-shadow: 1px 1px 0 #ebe0c8, 2px 2px 0 var(--ink-outline), 3px 3px 0 #cfc09f, 4px 4px 0 var(--ink-outline);
   overflow: hidden;
   flex-shrink: 0;
+  background: #8c1c28;
   animation: bookDrop 0.22s steps(5);
 }
 
 .trick-book:first-child { margin-left: 0; }
-.trick-book img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.trick-book.after-gap   { margin-left: 0; }
 
-/* Authentic tabletop alternating zig-zag book stack */
-.trick-book.book-odd  { transform: translateY(-4px) rotate(-10deg); }
-.trick-book.book-even { transform: translateY(4px) rotate(10deg); }
+.trick-book.book-v {
+  width: 22px;
+  height: 30px;
+  transform: translateY(-2px);
+}
+.trick-book.book-v img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
 
-/* Scoring odd tricks past the 6-trick Book glow gold */
+.trick-book.book-h {
+  width: 30px;
+  height: 22px;
+  transform: translateY(3px);
+}
+.trick-book.book-h img {
+  width: 22px;
+  height: 30px;
+  object-fit: cover;
+  display: block;
+  transform: rotate(90deg);
+  flex-shrink: 0;
+}
+
+/* Whist Book-of-6 separator before scoring tricks 7+ */
+.book-gap {
+  width: 2px;
+  height: 28px;
+  margin: 0 9px 0 11px;
+  background: rgba(255, 209, 102, 0.78);
+  box-shadow: 1px 0 0 var(--ink-outline);
+  flex-shrink: 0;
+}
+
+/* Scoring tricks past the 6-trick Book glow gold */
 .trick-book.is-overbook {
   border-color: var(--amber-bright);
-  box-shadow: 0 0 0 1px var(--amber-lip), 0 3px 0 var(--ink-outline);
+  box-shadow: 0 0 0 1px var(--amber-lip), 1px 1px 0 #ffe49c, 2px 2px 0 var(--ink-outline), 3px 3px 0 #d9a030, 4px 4px 0 var(--ink-outline);
 }
 
 .book-count {
-  margin-left: 10px;
+  margin-left: 11px;
   padding: 2px 6px;
   background: var(--well);
   border: 2px solid var(--ink-outline);
@@ -577,6 +673,85 @@ body {
   font-size: 11.5px;
   font-weight: 700;
 }
+
+/* Round Summary AI Adaptation Card */
+.ai-adapt-card {
+  margin: 12px 0;
+  padding: 11px 14px;
+  background: var(--well);
+  border: 3px solid var(--ink-outline);
+  box-shadow: inset 2px 2px 0 #0d1017, 0 4px 0 var(--ink-outline);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+}
+
+.ai-adapt-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ai-adapt-title { font-size: 12px; font-weight: 700; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+
+.ai-adapt-change {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  flex-wrap: wrap;
+}
+
+.ai-adapt-pill {
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 2px solid var(--ink-outline);
+}
+.ai-adapt-pill.delta-up   { background: var(--crimson); color: #ffffff; }
+.ai-adapt-pill.delta-down { background: var(--jade); color: #052622; }
+.ai-adapt-pill.delta-flat { background: #3b4459; color: var(--ink); }
+
+.ai-tier-badge {
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--amber-bright);
+  color: #171204;
+  border: 2px solid var(--ink-outline);
+}
+
+.ai-adapt-bar {
+  position: relative;
+  height: 14px;
+  background: #0d1017;
+  border: 2px solid var(--ink-outline);
+  overflow: hidden;
+}
+
+.ai-adapt-fill {
+  height: 100%;
+  transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ai-adapt-fill.tier-rookie { background: var(--jade-bright); }
+.ai-adapt-fill.tier-parlor { background: var(--cyan-bright); }
+.ai-adapt-fill.tier-club   { background: var(--amber-bright); }
+.ai-adapt-fill.tier-master { background: var(--crimson-bright); }
+.ai-adapt-fill.tier-gm     { background: #9b87ff; }
+
+.ai-adapt-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 2px), #0d1017 calc(10% - 2px), #0d1017 10%);
+}
+
+.ai-adapt-note { font-size: 12px; color: var(--ink-muted); margin: 0; line-height: 1.4; }
 
 @keyframes bookDrop {
   0%   { opacity: 0; transform: scale(1.35) translateY(-10px); }

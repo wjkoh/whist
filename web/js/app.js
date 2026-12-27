@@ -96,6 +96,7 @@ class WhistApp {
     this.coachHighlightCard = -1;
     this.seatBubbles = ['', '', '', ''];
     this.bannerTimer = 0;
+    this.lastAiAdaptation = null;
 
     this.guide = new GuideController(
       document.getElementById('guide-modal'),
@@ -122,7 +123,8 @@ class WhistApp {
   loadPrefs() {
     const defaults = {
       lang: 'en',
-      difficulty: 'club',
+      difficulty: 'adaptive',
+      aiLevel: 50,
       fourColor: false,
       showBadges: true,
       showHints: true,
@@ -221,6 +223,7 @@ class WhistApp {
         this.prefs.difficulty = b.dataset.diff;
         this.savePrefs();
         this.applyPrefsToUI();
+        if (this.state) this.renderHud();
       });
     });
 
@@ -315,9 +318,11 @@ class WhistApp {
     document.getElementById('btn-settings-reset').addEventListener('click', () => {
       this.prefs.roundNumber = 1;
       this.prefs.dealer = 3;
+      this.prefs.aiLevel = 50;
       this.prefs.match.points = [0, 0];
       this.prefs.match.games = [0, 0];
       this.prefs.match.rubbers = [0, 0];
+      this.lastAiAdaptation = null;
       this.savePrefs();
       this.closeModal('settings-modal');
       this.tutorialMode = false;
@@ -402,7 +407,12 @@ class WhistApp {
       b.classList.toggle('active', b.dataset.setLang === L);
     });
 
-    const diffNames = { casual: t(L, 'diffCasual'), club: t(L, 'diffClub'), master: t(L, 'diffMaster') };
+    const diffNames = {
+      adaptive: t(L, 'diffAdaptive'),
+      casual: t(L, 'diffCasual'),
+      club: t(L, 'diffClub'),
+      master: t(L, 'diffMaster'),
+    };
     document.querySelectorAll('#welcome-diff-seg button, #settings-diff-seg button').forEach((b) => {
       b.textContent = diffNames[b.dataset.diff];
       b.classList.toggle('active', b.dataset.diff === this.prefs.difficulty);
@@ -685,6 +695,7 @@ class WhistApp {
             state: this.state,
             player: p,
             difficulty: this.prefs.difficulty,
+            aiLevel: this.getEffectiveAiLevel(),
           }),
           this.sleep(pace.play),
         ]);
@@ -735,15 +746,69 @@ class WhistApp {
     }
   }
 
+  // ==================== ADAPTIVE AI SCALING ====================
+  getEffectiveAiLevel() {
+    switch (this.prefs.difficulty) {
+      case 'casual': return 15;
+      case 'club':   return 55;
+      case 'master': return 85;
+      default:       return Math.max(0, Math.min(100, Number(this.prefs.aiLevel ?? 50)));
+    }
+  }
+
+  getAiTier(level) {
+    if (level < 25) return { key: 'tierRookie', cls: 'tier-rookie', rank: 0 };
+    if (level < 50) return { key: 'tierParlor', cls: 'tier-parlor', rank: 1 };
+    if (level < 75) return { key: 'tierClub', cls: 'tier-club', rank: 2 };
+    if (level < 90) return { key: 'tierMaster', cls: 'tier-master', rank: 3 };
+    return { key: 'tierGrandmaster', cls: 'tier-gm', rank: 4 };
+  }
+
   // ==================== ROUND END SUMMARY ====================
   handleRoundEnd() {
     const res = this.state.result;
     if (!res) return;
 
+    this.lastAiAdaptation = null;
     if (!this.tutorialMode) {
       this.prefs.match = { ...this.state.match };
       this.prefs.roundNumber++;
       this.prefs.dealer = (this.prefs.dealer + 1) % 4;
+
+      if (this.prefs.difficulty === 'adaptive') {
+        const prev = this.getEffectiveAiLevel();
+        const usWon = res.winningTeam === 0;
+        let rawDelta = 0;
+        if (usWon) {
+          const margin = Math.max(1, res.teamTricks[0] - 6);
+          rawDelta = Math.min(12, 5 + margin);
+        } else {
+          const margin = Math.max(1, 7 - res.teamTricks[0]);
+          rawDelta = -Math.min(10, 5 + margin);
+        }
+        const next = Math.max(0, Math.min(100, prev + rawDelta));
+        this.prefs.aiLevel = next;
+        this.lastAiAdaptation = {
+          adaptive: true,
+          prev,
+          next,
+          delta: next - prev,
+          usWon,
+          prevTier: this.getAiTier(prev),
+          nextTier: this.getAiTier(next),
+        };
+      } else {
+        const lvl = this.getEffectiveAiLevel();
+        this.lastAiAdaptation = {
+          adaptive: false,
+          prev: lvl,
+          next: lvl,
+          delta: 0,
+          usWon: res.winningTeam === 0,
+          prevTier: this.getAiTier(lvl),
+          nextTier: this.getAiTier(lvl),
+        };
+      }
       this.savePrefs();
     }
 
@@ -756,6 +821,15 @@ class WhistApp {
       this.tableGL.setMood('bidding');
     }
 
+    this.renderHud();
+    if (this.lastAiAdaptation?.adaptive && this.lastAiAdaptation.delta !== 0) {
+      const box = document.getElementById('ai-meter-box');
+      if (box) {
+        box.classList.remove('meter-pulse');
+        void box.offsetWidth;
+        box.classList.add('meter-pulse');
+      }
+    }
     this.renderResultModal();
     this.openModal('result-modal');
   }
@@ -825,6 +899,8 @@ class WhistApp {
         <tbody>${rowsHtml}</tbody>
       </table>
 
+      ${this.buildAiAdaptCardHtml(L)}
+
       <div class="panel-actions" style="justify-content:center">
         <button type="button" id="btn-next-round" class="btn btn-gold">${
           this.tutorialMode ? t(L, 'btnQuickPlay') : t(L, 'btnNextRound')
@@ -841,6 +917,63 @@ class WhistApp {
     card.querySelector('#btn-res-guide').addEventListener('click', () => {
       this.guide.open('scoring');
     });
+
+    // Animate AI adaptation bar from previous level to new level
+    const fillEl = card.querySelector('#ai-adapt-fill');
+    if (fillEl && this.lastAiAdaptation?.adaptive) {
+      const targetPct = this.lastAiAdaptation.next;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          fillEl.style.width = `${targetPct}%`;
+        });
+      });
+    }
+  }
+
+  buildAiAdaptCardHtml(L) {
+    const ad = this.lastAiAdaptation;
+    if (!ad) return '';
+    if (!ad.adaptive) {
+      const tierName = t(L, ad.nextTier.key);
+      return `<div class="ai-adapt-card"><p class="ai-adapt-note">${t(L, 'aiAdaptFixedNote', { tier: tierName })}</p></div>`;
+    }
+    const prevTierName = t(L, ad.prevTier.key);
+    const nextTierName = t(L, ad.nextTier.key);
+    let pillCls = 'delta-flat';
+    let pillText = '0';
+    let noteText = ad.usWon ? t(L, 'aiAdaptMax') : t(L, 'aiAdaptMin');
+    if (ad.delta > 0) {
+      pillCls = 'delta-up';
+      pillText = `+${ad.delta} ▲`;
+      noteText = t(L, 'aiAdaptUp');
+    } else if (ad.delta < 0) {
+      pillCls = 'delta-down';
+      pillText = `${ad.delta} ▼`;
+      noteText = t(L, 'aiAdaptDown');
+    }
+    let tierBadge = '';
+    if (ad.nextTier.rank > ad.prevTier.rank) {
+      tierBadge = `<span class="ai-tier-badge">${t(L, 'aiAdaptTierUp', { tier: nextTierName })}</span>`;
+    } else if (ad.nextTier.rank < ad.prevTier.rank) {
+      tierBadge = `<span class="ai-tier-badge">${t(L, 'aiAdaptTierDown', { tier: nextTierName })}</span>`;
+    }
+    return `
+      <div class="ai-adapt-card" id="ai-adapt-card">
+        <div class="ai-adapt-top">
+          <span class="ai-adapt-title">${t(L, 'aiAdaptTitle')}</span>
+          ${tierBadge}
+        </div>
+        <div class="ai-adapt-change">
+          <span>${t(L, 'aiLevelTag', { tier: prevTierName, lvl: ad.prev })} → ${t(L, 'aiLevelTag', { tier: nextTierName, lvl: ad.next })}</span>
+          <span class="ai-adapt-pill ${pillCls}">${pillText}</span>
+        </div>
+        <div class="ai-adapt-bar">
+          <div id="ai-adapt-fill" class="ai-adapt-fill ${ad.nextTier.cls}" style="width:${ad.prev}%"></div>
+          <div class="ai-adapt-grid" aria-hidden="true"></div>
+        </div>
+        <p class="ai-adapt-note">${noteText}</p>
+      </div>
+    `;
   }
 
   // ==================== MASTER RENDER PIPELINE ====================
@@ -859,19 +992,43 @@ class WhistApp {
     }
   }
 
-  buildZigZagBooksHtml(count, teamTotalTricks, lang) {
-    if (count <= 0) return '';
-    const tip = count === 1 ? t(lang, 'tricksWonTooltipOne') : t(lang, 'tricksWonTooltip', { n: count });
-    const overBookCount = Math.max(0, teamTotalTricks - 6);
+  buildZigZagBooksHtml(seat, state, lang) {
+    const won = state.tricksWonBySeat[seat];
+    if (won <= 0) return '';
+
+    // Track exact chronological team trick numbers so the Book-of-6 gap lands accurately
+    const teamCounts = [0, 0];
+    const seatTricks = [];
+    for (const tr of state.completedTricks || []) {
+      const tm = tr.winner % 2;
+      teamCounts[tm]++;
+      if (tr.winner === seat) {
+        seatTricks.push({ overBook: teamCounts[tm] > 6 });
+      }
+    }
+    while (seatTricks.length < won) {
+      seatTricks.push({ overBook: state.tricksWonByTeam[seat % 2] > 6 });
+    }
+
     const items = [];
-    for (let i = 0; i < count; i++) {
-      const parity = i % 2 === 0 ? 'book-odd' : 'book-even';
-      const isOver = i >= count - overBookCount;
+    let hadUnderBook = false;
+    let gapInserted = false;
+    for (let i = 0; i < seatTricks.length; i++) {
+      const isOver = seatTricks[i].overBook;
+      let afterGap = false;
+      if (!isOver) {
+        hadUnderBook = true;
+      } else if (hadUnderBook && !gapInserted) {
+        items.push('<span class="book-gap" aria-hidden="true"></span>');
+        gapInserted = true;
+        afterGap = true;
+      }
+      const orient = i % 2 === 0 ? 'book-v' : 'book-h';
       items.push(
-        `<span class="trick-book ${parity} ${isOver ? 'is-overbook' : ''}"><img class="px-img" src="./assets/card-back-px.png" alt="" /></span>`
+        `<span class="trick-book ${orient} ${isOver ? 'is-overbook' : ''} ${afterGap ? 'after-gap' : ''}"><img class="px-img" src="./assets/card-back-px.png" alt="" /></span>`
       );
     }
-    return `${items.join('')}<span class="book-count">${count}</span>`;
+    return `${items.join('')}<span class="book-count">${won}</span>`;
   }
 
   renderHud() {
@@ -936,6 +1093,33 @@ class WhistApp {
     document.getElementById('m-them-games').textContent = String(m.games[1]);
     document.getElementById('m-them-rubbers').textContent = String(m.rubbers[1]);
 
+    // Live AI Intelligence Meter
+    const lvl = this.getEffectiveAiLevel();
+    const tier = this.getAiTier(lvl);
+    const meterBox = document.getElementById('ai-meter-box');
+    if (meterBox) {
+      meterBox.className = `ai-meter-box ${tier.cls}`;
+      document.getElementById('ai-meter-mode').textContent =
+        this.prefs.difficulty === 'adaptive' ? t(L, 'aiModeAdaptive') : t(L, 'aiModeLocked');
+      document.getElementById('ai-meter-lvl').textContent = t(L, 'aiLevelTag', {
+        tier: t(L, tier.key),
+        lvl,
+      });
+      const deltaEl = document.getElementById('ai-meter-delta');
+      if (this.lastAiAdaptation?.adaptive && this.lastAiAdaptation.delta !== 0) {
+        const d = this.lastAiAdaptation.delta;
+        deltaEl.textContent = d > 0 ? `+${d}▲` : `${d}▼`;
+        deltaEl.className = `ai-meter-delta ${d > 0 ? 'delta-up' : 'delta-down'}`;
+      } else {
+        deltaEl.className = 'ai-meter-delta hidden';
+      }
+      const lit = Math.max(1, Math.round(lvl / 10));
+      const segsEl = document.getElementById('ai-meter-segments');
+      if (segsEl) {
+        segsEl.innerHTML = Array.from({ length: 10 }, (_, idx) => `<span class="ai-seg ${idx < lit ? 'is-on' : ''}"></span>`).join('');
+      }
+    }
+
     document.getElementById('btn-coach').disabled = !(
       s.currentPlayer === 0 &&
       !this.botBusy &&
@@ -985,9 +1169,8 @@ class WhistApp {
         .join('');
 
       const won = s.tricksWonBySeat[p];
-      const teamWon = s.tricksWonByTeam[p % 2];
       const tip = won === 1 ? t(L, 'tricksWonTooltipOne') : t(L, 'tricksWonTooltip', { n: won });
-      const booksInner = this.buildZigZagBooksHtml(won, teamWon, L);
+      const booksInner = this.buildZigZagBooksHtml(p, s, L);
       const booksHtml = won > 0
         ? `<div class="trick-book-stack" title="${tip}">${booksInner}</div>`
         : '';
@@ -1027,7 +1210,7 @@ class WhistApp {
     const books0El = document.getElementById('seat-0-books');
     const won0 = s.tricksWonBySeat[0];
     if (won0 > 0) {
-      books0El.innerHTML = this.buildZigZagBooksHtml(won0, s.tricksWonByTeam[0], L);
+      books0El.innerHTML = this.buildZigZagBooksHtml(0, s, L);
       books0El.title = won0 === 1 ? t(L, 'tricksWonTooltipOne') : t(L, 'tricksWonTooltip', { n: won0 });
       books0El.classList.remove('hidden');
     } else {

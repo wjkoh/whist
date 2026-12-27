@@ -19,6 +19,7 @@ type apiRequest struct {
 	Seed       uint64            `json:"seed,omitempty"`
 	Player     int               `json:"player,omitempty"`
 	Difficulty engine.Difficulty `json:"difficulty,omitempty"`
+	AILevel    *int              `json:"aiLevel,omitempty"`
 	Card       engine.Card       `json:"card,omitempty"`
 }
 
@@ -67,7 +68,11 @@ func handleCall(_ js.Value, args []js.Value) any {
 		if diff == "" {
 			diff = engine.DifficultyMaster
 		}
-		dec := engine.ComputeDecision(req.State, req.Player, diff, rng)
+		lvl := -1
+		if req.AILevel != nil {
+			lvl = *req.AILevel
+		}
+		dec := engine.ComputeDecisionWithLevel(req.State, req.Player, diff, lvl, rng)
 		return encodeResp(apiResponse{OK: true, Decision: &dec})
 
 	default:

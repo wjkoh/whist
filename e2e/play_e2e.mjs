@@ -346,12 +346,20 @@ async function runSuite() {
 
     const tut = await playCompleteHandAsHuman(cdp, { midShotName: 'whist-02-midhand-zigzag-1440' });
     assert(tut.stats.zigZagVerified, 'Zig-zag trick books must render mid-hand');
+    const bookCheck = await cdp.eval(`(() => ({
+      vCount: document.querySelectorAll('.trick-book.book-v').length,
+      hCount: document.querySelectorAll('.trick-book.book-h').length,
+      overCount: document.querySelectorAll('.trick-book.is-overbook').length,
+      gapCount: document.querySelectorAll('.book-gap').length,
+    }))()`);
+    assert(bookCheck.vCount > 0 && bookCheck.hCount > 0, `Expected alternating 90-deg books, got ${JSON.stringify(bookCheck)}`);
     await cdp.shot('whist-03-result-summary');
     console.log(
-      `✓ [2/4] Completed 13-trick Guided Tutorial (Us ${tut.result.us} vs Them ${tut.result.them}, Coach ${tut.stats.coachUsed}×, 13 zig-zag books verified)`
+      `✓ [2/4] Completed 13-trick Guided Tutorial (Us ${tut.result.us} vs Them ${tut.result.them}, Coach ${tut.stats.coachUsed}×, 90° books V:${bookCheck.vCount}/H:${bookCheck.hCount} gap:${bookCheck.gapCount})`
     );
 
-    // Play a real randomized 13-trick hand with Honors + 4-color enabled
+    // Play a real randomized 13-trick hand with Adaptive AI, Honors + 4-color enabled
+    const lvlBefore = await cdp.eval(`window.__whistApp.getEffectiveAiLevel()`);
     await cdp.click('#btn-next-round');
     await cdp.waitFor(`!document.getElementById('result-modal').classList.contains('open')`, 'Next hand');
     await cdp.click('#btn-settings');
@@ -360,8 +368,19 @@ async function runSuite() {
     await cdp.click('#btn-settings-close');
 
     const real = await playCompleteHandAsHuman(cdp);
+    await sleep(850); // Let animated AI adaptation bar finish filling
+    const aiCheck = await cdp.eval(`(() => ({
+      lvlAfter: window.__whistApp.getEffectiveAiLevel(),
+      hasAdaptCard: !!document.getElementById('ai-adapt-card'),
+      meterText: document.getElementById('ai-meter-lvl')?.textContent || '',
+      deltaText: document.getElementById('ai-meter-delta')?.textContent || '',
+    }))()`);
+    assert(aiCheck.hasAdaptCard, 'Round summary must show Adaptive AI evolution card');
+    assert(aiCheck.lvlAfter !== lvlBefore, `Adaptive AI level must change after real hand (${lvlBefore} -> ${aiCheck.lvlAfter})`);
+    assert(aiCheck.deltaText.includes('▲') || aiCheck.deltaText.includes('▼'), `HUD AI delta badge missing: ${aiCheck.deltaText}`);
+    await cdp.shot('whist-03b-adaptive-result');
     console.log(
-      `✓ [3/4] Completed 13-trick Real Match Hand with Honors + 4-Color Deck (Us ${real.result.us} vs Them ${real.result.them})`
+      `✓ [3/4] Completed 13-trick Real Match Hand (Us ${real.result.us} vs Them ${real.result.them}, AI LV.${lvlBefore} -> LV.${aiCheck.lvlAfter} ${aiCheck.deltaText})`
     );
 
     // Verify 4-Tab Guide, Card Tracker, and EN ↔ 한국어 toggle
