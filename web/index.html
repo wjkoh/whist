@@ -6,7 +6,7 @@
   <title>Whist (휘스트) | Classic 4-Player Partnership Card Game</title>
   <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
-  <link rel="stylesheet" href="./css/style.css?v=20261227q" />
+  <link rel="stylesheet" href="./css/style.css?v=20261227r" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -91,6 +91,7 @@
           <span id="m-them-rubbers">0</span>
         </div>
         <div class="match-goal-pips" id="m-them-pips" aria-hidden="true"></div>
+        <div class="match-goal-note" id="match-goal-note">5 pts → 1 Game · 2 Games → Rubber</div>
       </div>
 
       <!-- Live AI Intelligence Meter -->
@@ -153,7 +154,7 @@
           <section class="seat seat-3" id="seat-3" data-seat="3"></section>
         </div>
 
-        <!-- Compact Mobile/Tablet Live Team Scoreboard (Hand Tricks + Overall Match Lead) -->
+        <!-- Compact Mobile/Tablet Live Team Scoreboard (Hand Tricks + Overall Match Lead + Multi-Round Goal) -->
         <div class="mobile-team-strip" id="mobile-team-strip" aria-label="Team scoreboard">
           <div class="mts-row">
             <span class="mts-side mts-us" id="mts-us">Us 0</span>
@@ -161,6 +162,17 @@
             <span class="mts-side mts-them" id="mts-them">0 Them</span>
           </div>
           <div class="gauge-pips mts-pips" id="m-trick-pips" aria-hidden="true"></div>
+          <div class="mts-road" id="mts-road" aria-label="Match victory progress">
+            <div class="mts-road-side">
+              <span class="mts-goal-pips" id="mts-us-pips"></span>
+              <span class="mts-game-gems" id="mts-us-gems"></span>
+            </div>
+            <span class="mts-road-lbl" id="mts-road-lbl">5pt→G · 2G🏆</span>
+            <div class="mts-road-side mts-road-right">
+              <span class="mts-game-gems" id="mts-them-gems"></span>
+              <span class="mts-goal-pips" id="mts-them-pips"></span>
+            </div>
+          </div>
         </div>
 
         <div id="table-banner" class="table-banner hidden"></div>
@@ -390,6 +402,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261227q"></script>
+  <script type="module" src="./js/app.js?v=20261227r"></script>
 </body>
 </html>

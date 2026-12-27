@@ -1,17 +1,17 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261227q';
-import { sound } from './audio/sound.js?v=20261227q';
-import { bgm } from './audio/bgm.js?v=20261227q';
+import { TableGL } from './webgl/table-gl.js?v=20261227r';
+import { sound } from './audio/sound.js?v=20261227r';
+import { bgm } from './audio/bgm.js?v=20261227r';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261227q';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227q';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227q';
+} from './ui/cards-svg.js?v=20261227r';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227r';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227r';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -36,7 +36,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261227q');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261227r');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -153,7 +153,7 @@ class WhistApp {
       fourColor: false,
       showBadges: true,
       showHints: true,
-      twoTapPlay: 'auto',
+      twoTapPlay: false,
       crtOn: false,
       bgmOn: true,
       soundOn: true,
@@ -837,12 +837,7 @@ class WhistApp {
   }
 
   isTwoTapActive() {
-    if (this.prefs.twoTapPlay === true) return true;
-    if (this.prefs.twoTapPlay === false) return false;
-    return (
-      typeof window !== 'undefined' &&
-      (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 640)
-    );
+    return this.prefs.twoTapPlay === true;
   }
 
   getStagedCard() {
@@ -1233,6 +1228,12 @@ class WhistApp {
       })
       .join('');
 
+    const usRoadPips = this.buildGoalPipsHtml(m.points[0], m.gameGoal, 'is-us');
+    const themRoadPips = this.buildGoalPipsHtml(m.points[1], m.gameGoal, 'is-them');
+    const usRoadGems = this.buildGameGemsHtml(m.games[0], 'is-us');
+    const themRoadGems = this.buildGameGemsHtml(m.games[1], 'is-them');
+    const roadNote = this.getMatchGoalNote(m, L);
+
     card.innerHTML = `
       <div class="result-hero ${res.winningTeam === 0 ? 'won' : 'lost'}">
         <h2>${res.winningTeam === 0 ? t(L, 'resultUsWon') : t(L, 'resultThemWon')}</h2>
@@ -1248,6 +1249,20 @@ class WhistApp {
             <strong class="rst-num">${res.teamTricks[1]}</strong>
             <span class="rst-sub">+${res.totalDelta[1]} · ${themMatchMeta}</span>
           </div>
+        </div>
+        <div class="result-road-box">
+          <div class="result-road-bars">
+            <div class="rrb-side">
+              <span class="rrb-pips">${usRoadPips}</span>
+              <span class="mts-game-gems">${usRoadGems}</span>
+            </div>
+            <span class="mts-road-lbl">${t(L, 'matchRoadCompact', { goal: m.gameGoal })}</span>
+            <div class="rrb-side rrb-right">
+              <span class="mts-game-gems">${themRoadGems}</span>
+              <span class="rrb-pips">${themRoadPips}</span>
+            </div>
+          </div>
+          <div class="result-road-note">${roadNote}</div>
         </div>
         ${honorsLine}
       </div>
@@ -1425,6 +1440,20 @@ class WhistApp {
     return Array.from({ length: n }, (_, i) => `<span class="goal-pip ${i < pts ? teamCls : ''}"></span>`).join('');
   }
 
+  buildGameGemsHtml(games, teamCls) {
+    return Array.from({ length: 2 }, (_, i) => `<span class="game-gem ${i < games ? teamCls : ''}"></span>`).join('');
+  }
+
+  getMatchGoalNote(m, L) {
+    const need = Math.max(1, (m.gameGoal || 5) - m.points[0]);
+    const s = need === 1 ? '' : 's';
+    if (m.games[0] >= 1) return t(L, 'matchRoadRubberPoint', { need, s });
+    if (m.points[0] > 0 || m.points[1] > 0 || m.games[1] > 0) {
+      return t(L, 'matchRoadGoalUs', { need, s });
+    }
+    return t(L, 'matchRoadRule', { goal: m.gameGoal || 5 });
+  }
+
   renderHud() {
     const s = this.getDisplayState();
     const L = this.prefs.lang;
@@ -1519,10 +1548,16 @@ class WhistApp {
     }
     document.getElementById('m-row-us')?.classList.toggle('is-leader-us', matchLeader === 0);
     document.getElementById('m-row-them')?.classList.toggle('is-leader-them', matchLeader === 1);
+    const usPipsHtml = this.buildGoalPipsHtml(m.points[0], m.gameGoal, 'is-us');
+    const themPipsHtml = this.buildGoalPipsHtml(m.points[1], m.gameGoal, 'is-them');
+    const usGemsHtml = this.buildGameGemsHtml(m.games[0], 'is-us');
+    const themGemsHtml = this.buildGameGemsHtml(m.games[1], 'is-them');
     const usPips = document.getElementById('m-us-pips');
-    if (usPips) usPips.innerHTML = this.buildGoalPipsHtml(m.points[0], m.gameGoal, 'is-us');
+    if (usPips) usPips.innerHTML = usPipsHtml;
     const themPips = document.getElementById('m-them-pips');
-    if (themPips) themPips.innerHTML = this.buildGoalPipsHtml(m.points[1], m.gameGoal, 'is-them');
+    if (themPips) themPips.innerHTML = themPipsHtml;
+    const goalNoteEl = document.getElementById('match-goal-note');
+    if (goalNoteEl) goalNoteEl.textContent = this.getMatchGoalNote(m, L);
 
     // Compact Mobile/Tablet Live Team Score Strip
     const mtsUs = document.getElementById('mts-us');
@@ -1541,6 +1576,16 @@ class WhistApp {
       mtsMatch.textContent = matchLeader === 0 ? `${leadArrow}${scoreCore}` : matchLeader === 1 ? `${scoreCore}${leadArrow}` : scoreCore;
       mtsMatch.className = `mts-match ${matchLeader === 0 ? 'lead-us' : matchLeader === 1 ? 'lead-them' : ''}`;
       mtsPips.innerHTML = pipsHtml;
+      const mtsUsPips = document.getElementById('mts-us-pips');
+      const mtsThemPips = document.getElementById('mts-them-pips');
+      const mtsUsGems = document.getElementById('mts-us-gems');
+      const mtsThemGems = document.getElementById('mts-them-gems');
+      const mtsRoadLbl = document.getElementById('mts-road-lbl');
+      if (mtsUsPips) mtsUsPips.innerHTML = usPipsHtml;
+      if (mtsThemPips) mtsThemPips.innerHTML = themPipsHtml;
+      if (mtsUsGems) mtsUsGems.innerHTML = usGemsHtml;
+      if (mtsThemGems) mtsThemGems.innerHTML = themGemsHtml;
+      if (mtsRoadLbl) mtsRoadLbl.textContent = t(L, 'matchRoadCompact', { goal: m.gameGoal });
     }
 
     // Live AI Intelligence Meter

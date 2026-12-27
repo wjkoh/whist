@@ -516,11 +516,18 @@ async function runSuite() {
     const handBeforeTap1 = await cdp.eval(`window.__whistApp.state.hands[0].length`);
     assert(legalCount1 >= 2, `Expected >=2 legal cards on Trick 1 lead, got ${legalCount1}`);
 
-    // Verify touch-action: manipulation prevents iOS Safari double-tap zoom
-    const touchAction = await cdp.eval(`getComputedStyle(document.querySelector('#player-hand .playing-card')).touchAction`);
-    assert(touchAction.includes('manipulation'), `Expected touch-action: manipulation on cards, got: ${touchAction}`);
+    // Verify 1-tap is default on mobile, hint-strip is hidden on mobile, and touch-action prevents iOS Safari double-tap zoom
+    const mobileDefaults = await cdp.eval(`({
+      twoTapDefault: window.__whistApp.isTwoTapActive(),
+      hintHidden: getComputedStyle(document.getElementById('hint-strip')).display === 'none',
+      touchAction: getComputedStyle(document.querySelector('#player-hand .playing-card')).touchAction,
+    })`);
+    assert(mobileDefaults.twoTapDefault === false, `Expected 1-tap default on mobile, got twoTap=${mobileDefaults.twoTapDefault}`);
+    assert(mobileDefaults.hintHidden, 'Expected #hint-strip hidden on mobile for uncluttered table');
+    assert(mobileDefaults.touchAction.includes('manipulation'), `Expected touch-action: manipulation on cards, got: ${mobileDefaults.touchAction}`);
 
-    // Tap 1 on Card 0 -> stages card in front of deck (slot-0), leaves ghost slot in hand, does NOT play
+    // Enable optional Two-Tap Confirm temporarily to verify opt-in front-of-deck staging still works cleanly!
+    await cdp.eval(`window.__whistApp.prefs.twoTapPlay = true; window.__whistApp.savePrefs(); window.__whistApp.applyPrefsToUI();`);
     await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
     const staged1 = await cdp.eval(`({
       handLen: window.__whistApp.state.hands[0].length,
@@ -529,10 +536,10 @@ async function runSuite() {
       hasTag: !!document.querySelector('#trick-slots .slot-0 .stage-play-tag'),
       hasGhost: !!document.querySelector('#player-hand .playing-card.card-staged-ghost'),
     })`);
-    assert(staged1.handLen === handBeforeTap1, 'Tap 1 on mobile must NOT immediately play card');
+    assert(staged1.handLen === handBeforeTap1, 'Opt-in Two-Tap: Tap 1 must NOT immediately play card');
     assert(
       staged1.staged !== null && staged1.slotStaged && staged1.hasTag && staged1.hasGhost,
-      `Tap 1 should stage card in slot-0 & leave ghost in hand: ${JSON.stringify(staged1)}`
+      `Opt-in Two-Tap should stage card in slot-0 & leave ghost in hand: ${JSON.stringify(staged1)}`
     );
     await cdp.shot('whist-mobile-staged-cardA');
 
@@ -558,16 +565,15 @@ async function runSuite() {
     })`);
     assert(staged2.handLen === handBeforeTap1, 'Switching selection must NOT play card');
     assert(staged2.staged !== null && staged2.staged !== staged1.staged, 'Tapping another card must swap stagedCard');
-    await cdp.shot('whist-mobile-switched-cardB');
 
     // Tap ghost slot in hand -> returns staged card cleanly to hand
     await cdp.touchTap('#player-hand .playing-card.card-staged-ghost');
     const returned = await cdp.eval(`window.__whistApp.stagedCard === null && !document.querySelector('#trick-slots .slot-0.is-staged')`);
     assert(returned, 'Tapping ghost return slot must return staged card to hand');
 
-    // Tap 1 in hand + Tap 2 on the staged card in front of deck -> submits Trick 1!
+    // Return to 1-tap default and verify single tap plays Trick 1 immediately!
+    await cdp.eval(`window.__whistApp.prefs.twoTapPlay = false; window.__whistApp.savePrefs(); window.__whistApp.applyPrefsToUI();`);
     await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
-    await cdp.touchTap('#trick-slots .slot-0 .playing-card.card-staged');
 
     // Wait until all 4 cards are simultaneously visible on the table (during trickFreeze)
     await cdp.waitFor(`document.querySelectorAll('#trick-slots .trick-slot .playing-card').length === 4`, '4 cards on table');
@@ -637,15 +643,17 @@ async function runSuite() {
         await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, 'forced 1-tap play');
         testedForcedOneTap = true;
       } else if (!testedPlayBtn) {
+        // Test opt-in Two-Tap staging submit via Tap to Play tag once, then revert to 1-tap default
+        await cdp.eval(`window.__whistApp.prefs.twoTapPlay = true; window.__whistApp.savePrefs(); window.__whistApp.applyPrefsToUI();`);
         await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
         await cdp.waitFor(`!!document.querySelector('#trick-slots .slot-0 .stage-play-tag')`, 'staged play tag');
         await cdp.touchTap('#trick-slots .slot-0 .stage-play-tag');
         await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, 'Tap to Play tag submit');
+        await cdp.eval(`window.__whistApp.prefs.twoTapPlay = false; window.__whistApp.savePrefs(); window.__whistApp.applyPrefsToUI();`);
         testedPlayBtn = true;
       } else {
         await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
-        await cdp.touchTap('#trick-slots .slot-0 .playing-card.card-staged');
-        await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, 'staged card submit');
+        await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, '1-tap default card submit');
       }
       tricksPlayedByTouch++;
       await sleep(80);
@@ -679,11 +687,7 @@ async function runSuite() {
     // Deal Hand 2 and verify mid-hand reload persistence
     await cdp.touchTap('#btn-next-round');
     await cdp.waitFor(`!document.getElementById('result-modal').classList.contains('open') && window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy`, 'Hand 2 started');
-    const h2LegalLen = await cdp.eval(`window.__whistApp.legal.legalCards.length`);
     await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
-    if (h2LegalLen > 1) {
-      await cdp.touchTap('#trick-slots .slot-0 .playing-card.card-staged');
-    }
     await cdp.waitFor(`!window.__whistApp.botBusy && !window.__whistApp.trickFreeze && window.__whistApp.state?.hands[0].length <= 12`, 'Hand 2 Trick 1 done');
 
     // 5. Mobile mid-hand reload persistence

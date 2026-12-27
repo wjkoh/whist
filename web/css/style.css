@@ -426,6 +426,102 @@ button,
 .goal-pip.is-us { background: var(--jade-bright); }
 .goal-pip.is-them { background: var(--crimson); }
 
+.match-goal-note {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1.5px solid #232b3d;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--amber-bright);
+  text-align: center;
+  line-height: 1.3;
+}
+
+.game-gem {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid #475569;
+  background: #141925;
+  transform: rotate(45deg);
+}
+.game-gem.is-us { background: var(--jade-bright); border-color: #d7fff9; }
+.game-gem.is-them { background: var(--crimson-bright); border-color: #ffd9d6; }
+
+/* Mobile Multi-Round Match Race Micro-Row */
+.mts-road {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding-top: 2px;
+}
+.mts-road-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.mts-road-right { justify-content: flex-end; }
+.mts-goal-pips {
+  display: flex;
+  gap: 2px;
+  flex: 1 1 auto;
+  max-width: 68px;
+}
+.mts-goal-pips .goal-pip { height: 5px; }
+.mts-game-gems {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.mts-road-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--amber-bright);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Result Modal Multi-Round Victory Road Box */
+.result-road-box {
+  margin-top: 8px;
+  padding: 6px 10px;
+  background: #141925;
+  border: 2px solid #2c364d;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.result-road-bars {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rrb-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+.rrb-right { justify-content: flex-end; }
+.rrb-pips {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+  max-width: 90px;
+}
+.rrb-pips .goal-pip { height: 6px; }
+.result-road-note {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--amber-bright);
+  text-align: center;
+}
+
 .match-row > :first-child { text-align: left; }
 .match-head { font-size: 10.5px; color: var(--ink-muted); border-bottom: 2px solid #262e40; padding-bottom: 4px; }
 .m-us { color: var(--jade-bright); }
@@ -1732,25 +1828,41 @@ button,
   .trick-slot.slot-3 { right: 3%; top: 52%; transform: translateY(-50%) rotate(3deg); }
   .trick-slot.is-winning .playing-card { transform: translateY(-2px) scale(1.03); }
 
-  /* Docked inline AI Coach bar on mobile — zero overlap with seats or played cards */
+  /* Ultra-compact single-row AI Coach strip on mobile — keeps table wide open */
   .coach-popover {
     position: relative;
     inset: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     width: calc(100% - 12px);
     margin: 2px 6px 2px;
-    padding: 6px 10px;
-    border-width: 3px;
-    box-shadow: 0 3px 0 var(--ink-outline);
+    padding: 4px 7px;
+    border-width: 2px;
+    box-shadow: 0 2px 0 var(--ink-outline);
     flex-shrink: 0;
   }
-  .coach-head { margin-bottom: 3px; gap: 6px; }
-  .coach-head strong { font-size: 12px; }
-  .coach-winrate { font-size: 10.5px; padding: 1px 6px; }
-  .coach-popover .icon-close { width: 24px; height: 24px; font-size: 15px; }
-  .coach-popover p { font-size: 11.5px; line-height: 1.35; }
+  .coach-popover.hidden { display: none !important; }
+  .coach-head { display: contents; }
+  .coach-head strong { display: none; }
+  .coach-popover p { order: 1; flex: 1 1 auto; min-width: 0; font-size: 11px; line-height: 1.25; }
+  .coach-winrate { order: 2; flex-shrink: 0; font-size: 9.5px; padding: 1px 5px; }
+  .coach-popover .icon-close { order: 3; flex-shrink: 0; width: 20px; height: 20px; font-size: 13px; }
 
   .player-dock { padding: 0 6px max(8px, env(safe-area-inset-bottom)); flex-shrink: 0; }
-  .player-area { gap: 4px; }
+  .player-area { gap: 3px; }
+  .player-meta {
+    padding: 2px 9px;
+    gap: 6px;
+    border-width: 1.5px;
+    box-shadow: none;
+    background: rgba(18, 22, 33, 0.78);
+  }
+  .player-meta.is-active { outline-width: 2px; }
+  .player-id-row { gap: 5px; }
+  .player-name { font-size: 12px; }
+  .player-stats-row { font-size: 10.5px; }
+  #seat-0-dir { display: none; }
   .player-hand {
     width: 100%;
     flex-wrap: wrap;
@@ -1823,21 +1935,23 @@ button,
     padding: 0 3px;
     box-shadow: none;
   }
-  .hint-strip { font-size: 11px; padding: 4px 9px; margin-bottom: 3px; }
+  .hint-strip { display: none !important; }
 
   /* Mobile Modals: single-screen Welcome fit & zero horizontal/vertical clipping */
   .modal-card { max-width: calc(100vw - 16px); max-height: calc(100dvh - 22px); overflow-x: clip; }
   .modal-welcome { padding: 12px 12px 14px; }
   .modal-settings { padding: 14px 12px 12px; max-height: calc(100svh - 20px); }
   .modal-guide, .modal-result { padding: 16px 14px; }
-  .result-hero { margin-bottom: 12px; }
-  .result-hero h2 { font-size: 20px; margin-bottom: 10px; text-shadow: 2px 2px 0 var(--ink-outline); }
-  .result-score-grid { gap: 8px; margin-bottom: 6px; }
-  .result-score-tile { padding: 8px 8px; }
-  .rst-num { font-size: 24px; }
-  .rst-sub { font-size: 10.5px; }
-  .result-table { font-size: 13px; margin-bottom: 12px; }
-  .result-table th, .result-table td { padding: 7px 6px; }
+  .result-hero { margin-bottom: 10px; }
+  .result-hero h2 { font-size: 19px; margin-bottom: 8px; text-shadow: 2px 2px 0 var(--ink-outline); }
+  .result-score-grid { gap: 8px; margin-bottom: 5px; }
+  .result-score-tile { padding: 7px 8px; }
+  .rst-num { font-size: 22px; }
+  .rst-sub { font-size: 10px; }
+  .result-road-box { margin-top: 6px; padding: 5px 8px; gap: 3px; }
+  .result-road-note { font-size: 10px; }
+  .result-table { font-size: 12.5px; margin-bottom: 10px; }
+  .result-table th, .result-table td { padding: 5px 6px; }
   .seat-dir-dim { display: none; }
   .ai-adapt-card { margin: 10px 0 12px; padding: 9px 11px; gap: 6px; }
   .ai-adapt-title { font-size: 10.5px; }

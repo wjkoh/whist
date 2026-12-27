@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227q';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227r';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -93,6 +93,10 @@ export const STRINGS = {
     matchLeadThem: 'Them Leads Match',
     matchTied: 'Match Tied',
     matchShort: 'Match {us}–{them}',
+    matchRoadCompact: '{goal}pt→G · 2G🏆',
+    matchRoadGoalUs: 'Need {need} pt{s} for Game · 2 Games = Rubber',
+    matchRoadRubberPoint: 'Match Point! {need} more pt{s} wins Rubber',
+    matchRoadRule: '{goal} pts = 1 Game · First to 2 Games wins Rubber',
     handStatusUsOver: 'Us +{pts} over Book',
     handStatusThemOver: 'Them +{pts} over Book',
     handStatusUsLead: 'Us leads · {left} left',
@@ -265,6 +269,10 @@ export const STRINGS = {
     matchLeadThem: '상대 팀 우세',
     matchTied: '매치 동점',
     matchShort: '매치 {us}–{them}',
+    matchRoadCompact: '{goal}점→게임 · 2게임🏆',
+    matchRoadGoalUs: '게임까지 {need}점 · 2게임 선승 = 러버',
+    matchRoadRubberPoint: '매치 포인트! {need}점 더 얻으면 러버 우승',
+    matchRoadRule: '{goal}점 = 1게임 · 먼저 2게임 따면 러버 우승',
     handStatusUsOver: '우리 팀 +{pts}점 확보',
     handStatusThemOver: '상대 팀 +{pts}점 확보',
     handStatusUsLead: '우리 팀 우세 · {left}트릭 남음',
