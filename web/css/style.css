@@ -1110,7 +1110,7 @@ body {
 .coach-popover {
   position: absolute;
   right: 20px;
-  bottom: 16px;
+  bottom: 222px;
   z-index: 32;
   width: min(420px, 90vw);
   padding: 16px 18px;
@@ -1358,11 +1358,12 @@ body {
   .card-size-trick .card-corner .rank { font-size: 16px; }
   .card-size-trick .center-ace svg { width: 40px; height: 40px; }
   .hint-strip { font-size: 12.5px; padding: 6px 14px; }
+  .coach-popover { bottom: 186px; }
 }
 
 @media (max-width: 1020px) {
   .app-shell { flex-direction: column; }
-  .hud-rail { width: 100%; height: auto; flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 10px; border-right: none; border-bottom: 4px solid var(--ink-outline); gap: 8px; overflow: visible; }
+  .hud-rail { width: 100%; height: auto; flex-direction: row; align-items: center; justify-content: space-between; padding: 7px 10px; border-right: none; border-bottom: 4px solid var(--ink-outline); gap: 8px; overflow: visible; }
   .brand-btn { padding: 5px 8px 5px 5px; }
   .brand-mark { width: 30px; height: 30px; }
   .brand-mark svg { width: 16px; height: 16px; }
@@ -1371,8 +1372,11 @@ body {
   .contract-pill .c-giruda { font-size: 13px; display: inline; }
   .contract-pill .c-declarer { display: inline; margin-left: 6px; font-size: 11px; }
   .turnup-mini-slot, .score-gauge, .match-box { display: none !important; }
-  .hud-actions { margin-top: 0; flex-direction: row; align-items: center; gap: 6px; }
-  .hud-util-row { display: flex; gap: 6px; margin-top: 0; }
+  .ai-meter-box { padding: 3px 7px; gap: 0; border-width: 2px; box-shadow: none; flex-shrink: 0; }
+  .ai-meter-mode, .ai-meter-segments { display: none; }
+  .ai-meter-lvl { font-size: 11px; margin-left: 0; }
+  .hud-actions { margin-top: 0; flex-direction: row; align-items: center; gap: 5px; }
+  .hud-util-row { display: flex; gap: 5px; margin-top: 0; }
   .hud-btn { height: 34px; padding: 0 9px; font-size: 11.5px; }
   .hud-btn-icon { width: 34px; padding: 0; }
   .player-area { flex-direction: column; align-items: center; gap: 6px; }
@@ -1383,29 +1387,80 @@ body {
 }
 
 @media (max-width: 640px) {
-  .hud-rail { flex-wrap: wrap; padding: 7px 8px; gap: 6px; }
+  .hud-rail { flex-wrap: wrap; padding: 6px 8px; gap: 5px; }
   .brand-text { display: none; }
   .hud-btn span:not(.ico) { display: none; }
   .hud-btn { height: 32px; padding: 0 8px; }
   .hud-btn-icon { width: 32px; }
+  .hud-btn-lang { padding: 0 8px; font-size: 11px; }
+  .contract-pill { font-size: 11px; padding: 4px 8px; max-width: calc(100vw - 150px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .tutorial-banner { flex-wrap: wrap; justify-content: space-between; padding: 5px 10px; gap: 5px; }
+  .tutorial-banner p { order: 3; width: 100%; font-size: 11px; line-height: 1.32; }
+
   .seat-hand-backs, .trick-book-stack { display: none !important; }
-  .seat-card { min-width: 112px; gap: 6px; padding: 4px 7px 4px 4px; }
-  .seat-avatar-wrap { width: 32px; height: 32px; }
-  .seat-name { font-size: 11.5px; }
-  .seat-1 { left: 6px; top: 40%; }
-  .seat-3 { right: 6px; top: 40%; }
-  .seat-2 { top: 8px; }
-  .center-arena { width: 92vw; top: 54%; }
-  .card-size-hand { width: 58px; height: 86px; margin-left: -26px; }
+  .seat-card { min-width: 104px; gap: 5px; padding: 4px 6px 4px 4px; }
+  .seat-avatar-wrap { width: 30px; height: 30px; }
+  .seat-name { font-size: 11px; }
+  .seat-stats { font-size: 9.5px; }
+  .seat-1 { left: 4px; top: 44%; }
+  .seat-3 { right: 4px; top: 44%; }
+  .seat-2 { top: 6px; }
+  .center-arena { width: 92vw; height: 220px; top: 54%; }
+
+  /* Docked inline AI Coach bar on mobile — zero overlap with seats or played cards */
+  .coach-popover {
+    position: relative;
+    inset: auto;
+    width: calc(100% - 12px);
+    margin: 2px 6px 2px;
+    padding: 6px 10px;
+    border-width: 3px;
+    box-shadow: 0 3px 0 var(--ink-outline);
+    flex-shrink: 0;
+  }
+  .coach-head { margin-bottom: 3px; gap: 6px; }
+  .coach-head strong { font-size: 12px; }
+  .coach-winrate { font-size: 10.5px; padding: 1px 6px; }
+  .coach-popover .icon-close { width: 24px; height: 24px; font-size: 15px; }
+  .coach-popover p { font-size: 11.5px; line-height: 1.35; }
+
+  .player-dock { padding: 0 8px 8px; }
+  .player-hand { min-height: 104px; padding: 14px 4px 6px; }
+  .card-size-hand { width: 58px; height: 84px; margin-left: -26px; }
   .player-hand:has(.playing-card:nth-child(11)) .card-size-hand { margin-left: -31px; }
   .card-size-hand .card-corner .rank { font-size: 11.5px; }
   .card-size-hand .card-corner .suit svg { width: 9px; height: 9px; }
   .card-size-hand .card-center svg { width: 20px; height: 20px; }
   .card-size-hand .court-letter { font-size: 14px; }
-  .card-size-trick { width: 58px; height: 84px; }
+  .card-size-trick { width: 52px; height: 74px; }
+  .card-size-trick .card-corner .rank { font-size: 11px; }
+  .card-size-trick .card-corner .suit svg { width: 9px; height: 9px; }
+  .card-size-trick .card-center svg { width: 18px; height: 18px; }
+  .trick-slot .trick-seat-tag { font-size: 9.5px; padding: 1px 5px; }
   .card-badge { font-size: 8px; padding: 1px 4px; top: -11px; }
-  .hint-strip { font-size: 11px; padding: 4px 9px; }
-  .welcome-hero { flex-direction: column; text-align: center; gap: 12px; }
-  .welcome-diff-row { justify-content: center; }
+  .hint-strip { font-size: 11px; padding: 4px 9px; margin-bottom: 4px; }
+
+  /* Mobile Modals: zero horizontal clipping */
+  .modal-card { max-width: calc(100vw - 16px); max-height: 92vh; overflow-x: hidden; }
+  .modal-welcome, .modal-settings, .modal-guide, .modal-result { padding: 16px 14px; }
+  .welcome-top { gap: 8px; margin-bottom: 12px; }
+  .welcome-eyebrow { font-size: 10px; padding: 3px 7px; }
+  .welcome-lang-switch { flex-shrink: 0; }
+  .pill-toggle { white-space: nowrap; padding: 5px 10px; font-size: 12px; }
+  .welcome-hero { flex-direction: column; text-align: center; gap: 10px; margin-bottom: 14px; }
+  .welcome-art-fan { transform: scale(0.76); margin: -18px 0 -14px; }
+  .welcome-copy { width: 100%; min-width: 0; }
+  .welcome-copy h2 { font-size: 30px; margin-bottom: 6px; }
+  .welcome-copy p { font-size: 13px; line-height: 1.48; margin-bottom: 10px; }
+  .welcome-diff-row { flex-direction: column; justify-content: center; gap: 6px; width: 100%; }
+  .welcome-diff-row .segmented,
+  .setting-row .segmented { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
+  .segmented button { padding: 7px 6px; font-size: 11.5px; white-space: nowrap; text-align: center; }
+  .setting-row { flex-direction: column; align-items: stretch; gap: 6px; font-size: 13px; }
+  .setting-toggle { font-size: 13px; padding: 9px 11px; }
   .guide-grid-2 { grid-template-columns: 1fr; }
+  .guide-tabs { gap: 5px; }
+  .guide-tab { padding: 6px 9px; font-size: 11.5px; }
+  .tracker-drawer { width: calc(100vw - 16px); right: 8px; top: 8px; padding: 12px; }
 }
