@@ -1,17 +1,17 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261227k';
-import { sound } from './audio/sound.js?v=20261227k';
-import { bgm } from './audio/bgm.js?v=20261227k';
+import { TableGL } from './webgl/table-gl.js?v=20261227l';
+import { sound } from './audio/sound.js?v=20261227l';
+import { bgm } from './audio/bgm.js?v=20261227l';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261227k';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227k';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227k';
+} from './ui/cards-svg.js?v=20261227l';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227l';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227l';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -36,7 +36,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261227k');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261227l');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -459,6 +459,18 @@ class WhistApp {
       this.savePrefs();
       this.applyPrefsToUI();
     });
+    document.getElementById('btn-bgm-next').addEventListener('click', () => {
+      if (!this.prefs.bgmOn) {
+        this.prefs.bgmOn = true;
+        bgm.setEnabled(true);
+        this.savePrefs();
+      }
+      bgm.unlock();
+      bgm.nextTrack();
+      sound.bidClick();
+      this.applyPrefsToUI();
+    });
+    bgm.onTrackChange(() => this.updateBgmTrackLabel());
     document.getElementById('chk-sound').addEventListener('change', (e) => {
       this.prefs.soundOn = e.target.checked;
       sound.setMuted(!this.prefs.soundOn);
@@ -524,6 +536,14 @@ class WhistApp {
 
   openModal(id) {
     document.getElementById(id).classList.add('open');
+  }
+
+  updateBgmTrackLabel() {
+    const el = document.getElementById('s-bgm-track');
+    if (!el) return;
+    const tr = bgm.getCurrentTrack();
+    const isKo = this.prefs.lang === 'ko';
+    el.textContent = `♪ ${isKo ? tr.titleKo : tr.titleEn} · ${isKo ? tr.composerKo : tr.composerEn}`;
   }
 
   closeModal(id) {
@@ -617,6 +637,8 @@ class WhistApp {
     document.getElementById('s-two-tap-lbl').textContent = t(L, 'settingTwoTap');
     document.getElementById('s-crt-lbl').textContent = t(L, 'settingCrt');
     document.getElementById('s-bgm-lbl').textContent = t(L, 'settingBgm');
+    document.getElementById('btn-bgm-next').textContent = t(L, 'btnNextTrack');
+    this.updateBgmTrackLabel();
     document.getElementById('s-sound-lbl').textContent = t(L, 'settingSound');
     document.getElementById('s-music-credit').textContent = t(L, 'musicCredit');
     document.getElementById('btn-settings-tutorial').textContent = t(L, 'btnReplayTutorial');

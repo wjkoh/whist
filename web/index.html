@@ -6,7 +6,7 @@
   <title>Whist (휘스트) | Classic 4-Player Partnership Card Game</title>
   <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
-  <link rel="stylesheet" href="./css/style.css?v=20261227k" />
+  <link rel="stylesheet" href="./css/style.css?v=20261227l" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -357,9 +357,13 @@
           <input type="checkbox" id="chk-crt" />
         </label>
         <label class="setting-toggle">
-          <span id="s-bgm-lbl">Background Music (Public Domain)</span>
+          <span id="s-bgm-lbl">Music</span>
           <input type="checkbox" id="chk-bgm" checked />
         </label>
+        <div class="setting-track-row" id="bgm-track-row">
+          <span class="track-now" id="s-bgm-track">♪ Gymnopédie No. 1 · Erik Satie</span>
+          <button type="button" id="btn-bgm-next" class="btn btn-secondary btn-sm">Next Track</button>
+        </div>
         <label class="setting-toggle">
           <span id="s-sound-lbl">Sound Effects</span>
           <input type="checkbox" id="chk-sound" checked />
@@ -379,6 +383,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261227k"></script>
+  <script type="module" src="./js/app.js?v=20261227l"></script>
 </body>
 </html>

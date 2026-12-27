@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227k';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227l';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -134,8 +134,9 @@ export const STRINGS = {
     coachOff: 'OFF',
     settingCrt: 'CRT Scanlines',
     settingBgm: 'Music',
+    btnNextTrack: 'Next Track',
     settingSound: 'Sound Effects',
-    musicCredit: 'Music: Erik Satie & Frédéric Chopin (Public Domain)',
+    musicCredit: 'Music: Satie, Chopin, Debussy, Brahms & Bach (Public Domain)',
     speedRelaxed: 'Relaxed',
     speedNormal: 'Normal',
     speedBrisk: 'Brisk',
@@ -295,8 +296,9 @@ export const STRINGS = {
     coachOff: 'OFF',
     settingCrt: 'CRT 주사선',
     settingBgm: '배경음악',
+    btnNextTrack: '다음 곡',
     settingSound: '효과음',
-    musicCredit: '배경음악: 에릭 사티 · 프레데리크 쇼팽 (퍼블릭 도메인)',
+    musicCredit: '배경음악: 사티 · 쇼팽 · 드뷔시 · 브람스 · 바흐 (퍼블릭 도메인)',
     speedRelaxed: '느리게',
     speedNormal: '보통',
     speedBrisk: '빠르게',

@@ -1404,6 +1404,9 @@ button,
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14.5px; }
 .setting-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; background: var(--well); border: 3px solid var(--ink-outline); font-size: 14.5px; cursor: pointer; }
 .setting-toggle input { width: 20px; height: 20px; accent-color: var(--amber); cursor: pointer; }
+.setting-track-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; background: #121620; border: 2px solid var(--ink-outline); font-size: 12.5px; }
+.track-now { color: var(--amber-bright); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.setting-track-row .btn-sm { flex-shrink: 0; height: 28px; padding: 0 10px; font-size: 11px; }
 .settings-footer { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 12px; border-top: 3px solid var(--ink-outline); flex-shrink: 0; }
 .settings-footer .btn { height: auto; min-height: 40px; padding: 10px 8px; font-size: 12.5px; text-align: center; }
 .settings-meta { margin-top: 10px; text-align: center; font-size: 12.5px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
