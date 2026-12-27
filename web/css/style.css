@@ -1607,7 +1607,7 @@ body {
   .card-size-trick .card-center svg { width: 20px; height: 20px; }
   .card-size-trick .court-letter { font-size: 16px; }
   .trick-slot .trick-seat-tag { font-size: 9.5px; padding: 1px 6px; }
-  /* Place badges strictly ABOVE trick cards so rank is never covered; hide repetitive TRUMP tags in hand */
+  /* Place badges strictly ABOVE trick cards and neatly at bottom of hand cards so rank is never covered */
   .card-badge {
     font-size: 7.5px;
     line-height: 1.1;
@@ -1617,7 +1617,6 @@ body {
     border-width: 1.5px;
     box-shadow: 0 2px 0 var(--ink-outline);
   }
-  .player-hand .badge-trump { display: none; }
   .player-hand .card-badge {
     bottom: 2px;
     top: auto;
