@@ -6,7 +6,7 @@
   <title>Whist (휘스트) | Classic 4-Player Partnership Card Game</title>
   <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
-  <link rel="stylesheet" href="./css/style.css?v=20261227n" />
+  <link rel="stylesheet" href="./css/style.css?v=20261227o" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -242,8 +242,8 @@
               <rect x="7" y="1" width="2" height="1" fill="#ffbe0b"/><rect x="5" y="2" width="6" height="1" fill="#ffbe0b"/><rect x="3" y="3" width="10" height="1" fill="#ffd166"/><rect x="1" y="4" width="14" height="2" fill="#ffbe0b"/><rect x="3" y="6" width="10" height="1" fill="#cc7a00"/><rect x="4" y="7" width="8" height="3" fill="#2c3345"/><rect x="5" y="10" width="6" height="1" fill="#2c3345"/><rect x="13" y="6" width="1" height="5" fill="#ffd166"/><rect x="12" y="11" width="3" height="2" fill="#fe5f55"/>
             </svg>
           </span>
-          <strong id="w-c1-title">2-Min Guided Tutorial</strong>
-          <span id="w-c1-desc">Play a curated 13-trick hand learning trump drawing, third-hand high, ruffing, and book scoring.</span>
+          <strong id="w-c1-title">2-Min Tutorial</strong>
+          <span id="w-c1-desc">Learn trump control, ruffing, and book scoring in one hand.</span>
         </button>
         <button type="button" id="btn-start-quick" class="mode-card mode-primary">
           <span class="mode-ico" aria-hidden="true">
@@ -251,8 +251,8 @@
               <rect x="2" y="0" width="2" height="1" fill="#46e5d5"/><rect x="7" y="0" width="2" height="1" fill="#46e5d5"/><rect x="1" y="1" width="4" height="1" fill="#46e5d5"/><rect x="6" y="1" width="4" height="1" fill="#46e5d5"/><rect x="0" y="2" width="11" height="4" fill="#2ec4b6"/><rect x="1" y="6" width="9" height="1" fill="#2ec4b6"/><rect x="2" y="7" width="7" height="1" fill="#188c82"/><rect x="3" y="8" width="5" height="1" fill="#188c82"/><rect x="4" y="9" width="3" height="1" fill="#188c82"/><rect x="5" y="10" width="1" height="1" fill="#188c82"/>
             </svg>
           </span>
-          <strong id="w-c2-title">Jump into a Table</strong>
-          <span id="w-c2-desc">Play classic 2 vs. 2 Whist immediately with live legality hints and an on-demand AI Coach.</span>
+          <strong id="w-c2-title">Play Now</strong>
+          <span id="w-c2-desc">Play classic 2 vs. 2 Whist with live rule hints and an AI Coach.</span>
         </button>
         <button type="button" id="btn-start-guide" class="mode-card mode-guide">
           <span class="mode-ico" aria-hidden="true">
@@ -260,8 +260,8 @@
               <rect x="1" y="2" width="6" height="10" fill="#f7f3e8"/><rect x="9" y="2" width="6" height="10" fill="#f7f3e8"/><rect x="7" y="3" width="2" height="10" fill="#a8b5d0"/><rect x="0" y="3" width="1" height="10" fill="#7c73ff"/><rect x="15" y="3" width="1" height="10" fill="#7c73ff"/><rect x="1" y="12" width="14" height="1" fill="#7c73ff"/><rect x="2" y="4" width="4" height="1" fill="#5b6680"/><rect x="2" y="6" width="4" height="1" fill="#5b6680"/><rect x="2" y="8" width="3" height="1" fill="#5b6680"/><rect x="10" y="4" width="4" height="1" fill="#5b6680"/><rect x="10" y="6" width="4" height="1" fill="#5b6680"/><rect x="10" y="8" width="3" height="1" fill="#fe5f55"/>
             </svg>
           </span>
-          <strong id="w-c3-title">Visual Rulebook</strong>
-          <span id="w-c3-desc">Learn book and rubber scoring, classic partnership tactics, and English/Korean terminology.</span>
+          <strong id="w-c3-title">Visual Guide</strong>
+          <span id="w-c3-desc">Card ranks, book and rubber scoring, tactics, and EN/KO glossary.</span>
         </button>
       </div>
     </div>
@@ -288,7 +288,7 @@
   <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="s-title">
     <div class="modal-card modal-settings">
       <div class="modal-header">
-        <h2 id="s-title">Table Settings</h2>
+        <h2 id="s-title">Settings</h2>
         <button type="button" id="btn-settings-close" class="icon-close" aria-label="Close">×</button>
       </div>
       <div class="settings-list">
@@ -325,27 +325,27 @@
           </div>
         </div>
         <label class="setting-toggle">
-          <span id="s-honors-lbl">Classic Honors Scoring (+2 / +4)</span>
+          <span id="s-honors-lbl">Classic Honors (+2 / +4)</span>
           <input type="checkbox" id="chk-honors" />
         </label>
         <label class="setting-toggle">
-          <span id="s-4c-lbl">4-Color Deck (♠ ♥ ♦ ♣)</span>
+          <span id="s-4c-lbl">4-Color Deck</span>
           <input type="checkbox" id="chk-four-color" />
         </label>
         <label class="setting-toggle">
-          <span id="s-badges-lbl">Trump Card Badges</span>
+          <span id="s-badges-lbl">Trump Badges</span>
           <input type="checkbox" id="chk-badges" checked />
         </label>
         <label class="setting-toggle">
-          <span id="s-coach-lbl">AI Coach Always On</span>
+          <span id="s-coach-lbl">AI Coach</span>
           <input type="checkbox" id="chk-coach" checked />
         </label>
         <label class="setting-toggle">
-          <span id="s-hints-lbl">Live Rule Hint Bar</span>
+          <span id="s-hints-lbl">Rule Hints</span>
           <input type="checkbox" id="chk-hints" checked />
         </label>
         <label class="setting-toggle">
-          <span id="s-two-tap-lbl">Two-Tap Card Confirm</span>
+          <span id="s-two-tap-lbl">Two-Tap Confirm</span>
           <input type="checkbox" id="chk-two-tap" />
         </label>
         <label class="setting-toggle">
@@ -366,19 +366,19 @@
         </label>
       </div>
       <div class="settings-footer">
-        <button type="button" id="btn-settings-tutorial" class="btn btn-gold">Replay 2-Min Tutorial</button>
+        <button type="button" id="btn-settings-tutorial" class="btn btn-gold">Tutorial</button>
         <button type="button" id="btn-settings-new-hand" class="btn btn-secondary">New Hand</button>
         <button type="button" id="btn-settings-reset" class="btn btn-ghost">Reset Match</button>
       </div>
       <div class="settings-meta">
-        <a href="https://github.com/wjkoh/whist" target="_blank" rel="noopener noreferrer" id="s-oss-link">Open-Source Go + WebAssembly · GitHub</a>
+        <a href="https://github.com/wjkoh/whist" target="_blank" rel="noopener noreferrer" id="s-oss-link">Open-Source Go + WASM · GitHub</a>
         <span class="meta-sep">·</span>
-        <a href="https://wjkoh.com/mighty/" id="s-mighty-link">Also play Korean Mighty →</a>
+        <a href="https://wjkoh.com/mighty/" id="s-mighty-link">Play Korean Mighty →</a>
       </div>
-      <div class="settings-meta" id="s-music-credit">Music: Satie &amp; Chopin (Public Domain)</div>
+      <div class="settings-meta" id="s-music-credit">Music: Satie, Chopin, Debussy, Brahms &amp; Bach (Public Domain)</div>
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261227n"></script>
+  <script type="module" src="./js/app.js?v=20261227o"></script>
 </body>
 </html>
