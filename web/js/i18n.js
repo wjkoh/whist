@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227o';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227p';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -202,7 +202,7 @@ export const STRINGS = {
     welcomeLead:
       '파트너 미나와 한 팀으로 공개 트럼프를 읽고, 6트릭(북)을 넘어 5점 선승에 도전하세요.',
     welcomeCard1Title: '2분 튜토리얼',
-    welcomeCard1Desc: '트럼프 운영, 커트, 북 점수까지 한 판으로 익힙니다.',
+    welcomeCard1Desc: '트럼프 운영, 트럼프 제압, 북 점수까지 한 판으로 익힙니다.',
     welcomeCard2Title: '바로 시작',
     welcomeCard2Desc: '정통 2 대 2 휘스트를 실시간 규칙 안내와 AI 코치로 즐깁니다.',
     welcomeCard3Title: '규칙 가이드',
@@ -261,7 +261,7 @@ export const STRINGS = {
 
     hintYourLead: '내 선공 · 트럼프 {suit}',
     hintFollowSuit: '{suit} 선공 · 같은 무늬 내기',
-    hintFollowVoid: '{suit} 없음 · {trump} 커트 또는 버리기',
+    hintFollowVoid: '{suit} 없음 · {trump} 제압 또는 버리기',
     hintFollowVoidNoTrump: '{suit} 없음 · 아무 카드나 버리기',
     hintBotThinking: '{name} 생각 중…',
 
@@ -324,8 +324,8 @@ export const STRINGS = {
     coach_lead_return_partner: '{card} 선공: 파트너 무늬로 돌려줍니다.',
     coach_lead_top_honor: '{card} 선공: 연속 높은 카드 중 위 카드로 압박합니다.',
     coach_lead_long_suit: '{card} 선공: 가장 긴 무늬로 공략합니다.',
-    coach_lead_short_suit: '{card} 선공: 짧은 무늬를 비워 트럼프 커트 기회를 만듭니다.',
-    coach_ruff: '{card} 커트: 선공 무늬가 없어 트럼프로 땁니다.',
+    coach_lead_short_suit: '{card} 선공: 짧은 무늬를 비워 트럼프 제압 기회를 만듭니다.',
+    coach_ruff: '{card} 트럼프 제압: 선공 무늬가 없어 트럼프로 땁니다.',
     coach_fourth_win_cheap: '{card} 내기: 마지막 순서라 가장 작은 카드로 땁니다.',
     coach_third_high: '{card} 내기: 세 번째 순서는 높은 카드로 압박합니다.',
     coach_win_trick: '{card} 내기: 이 트릭을 가져옵니다.',
@@ -338,7 +338,7 @@ export const STRINGS = {
     tutBadge: '튜토리얼',
     tutExit: '튜토리얼 종료',
     tutStep1: '1단계 (트럼프와 선공): 동(태현)이 ♥6을 공개해 하트가 트럼프입니다. ♥A나 ♠K로 선공해 보세요.',
-    tutStep2: '2단계 (트럼프 뽑기와 커트): 상대 하트를 먼저 빼고, 다이아몬드가 비었을 때 낮은 하트로 커트해 보세요.',
+    tutStep2: '2단계 (트럼프 뽑기와 제압): 상대 하트를 먼저 빼고, 다이아몬드가 비었을 때 낮은 하트로 제압해 보세요.',
     tutStep3: '3단계 (북 카운팅): 각 자리 앞 지그재그 카드 묶음을 보세요. 팀 합계 6트릭을 넘기는 매 트릭마다 1점을 얻습니다.',
     tutStepComplete: '튜토리얼 완료. 이제 정통 휘스트 한 러버에 도전해 보세요.',
   },

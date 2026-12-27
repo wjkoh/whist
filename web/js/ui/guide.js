@@ -8,8 +8,8 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js?v=20261227o';
-import { t } from '../i18n.js?v=20261227o';
+} from './cards-svg.js?v=20261227p';
+import { t } from '../i18n.js?v=20261227p';
 
 const GUIDE_TABS = {
   en: [
@@ -111,7 +111,7 @@ export class GuideController {
           </div>
         </div>
         <h3>트릭 승패 규칙 및 카드 서열</h3>
-        <p>선공 무늬가 있다면 반드시 같은 무늬를 내야 합니다. 해당 무늬가 없을 때만 <strong>트럼프로 커트(러프)</strong>하거나 다른 카드를 버릴 수 있습니다. 트럼프 중 가장 높은 카드가 이기며, 트럼프가 없으면 선공 무늬의 최고 카드가 이깁니다.</p>
+        <p>선공 무늬가 있다면 반드시 같은 무늬를 내야 합니다. 해당 무늬가 없을 때만 <strong>트럼프로 제압(러프)</strong>하거나 다른 카드를 버릴 수 있습니다. 트럼프 중 가장 높은 카드가 이기며, 트럼프가 없으면 선공 무늬의 최고 카드가 이깁니다.</p>
         <div class="guide-box accent-gold">
           <h4>무늬별 카드 서열 (높은 순 → 낮은 순)</h4>
           <p><strong>J는 10보다 강합니다.</strong> 모든 무늬에서 <strong>A &gt; K &gt; Q &gt; J &gt; 10 &gt; 9 &gt; 8 &gt; 7 &gt; 6 &gt; 5 &gt; 4 &gt; 3 &gt; 2</strong> 순서이며, 상위 4장(A·K·Q·J)을 <strong>아너(Honors)</strong>라고 부릅니다.</p>
@@ -182,7 +182,7 @@ export class GuideController {
     const strip = wrap.querySelector('#guide-trump-strip');
     const samples = [
       { id: SUIT_HEARTS * 13 + 12, note: isKo ? '트럼프 A (최강)' : 'Trump A (Best)' },
-      { id: SUIT_HEARTS * 13 + 0, note: isKo ? '트럼프 2 (커트 승리)' : 'Trump 2 (Ruffs)' },
+      { id: SUIT_HEARTS * 13 + 0, note: isKo ? '트럼프 2 (제압 승리)' : 'Trump 2 (Ruffs)' },
       { id: SUIT_SPADES * 13 + 12, note: isKo ? '선공 A' : 'Lead Ace' },
       { id: SUIT_SPADES * 13 + 11, note: isKo ? '선공 K' : 'Lead King' },
     ];
@@ -263,7 +263,7 @@ export class GuideController {
           </div>
           <div class="tactic-card">
             <h4>3. 트럼프가 5장 이상이면 먼저 뽑으세요</h4>
-            <p>강한 트럼프를 길게 잡았다면 초반에 트럼프를 선공해 상대의 커트 기회를 차단한 뒤 긴 일반 무늬로 트릭을 휩쓰세요.</p>
+            <p>강한 트럼프를 길게 잡았다면 초반에 트럼프를 선공해 상대의 트럼프 제압 기회를 차단한 뒤 긴 일반 무늬로 트릭을 휩쓰세요.</p>
           </div>
           <div class="tactic-card">
             <h4>4. 파트너의 선공 무늬로 돌려주세요</h4>
@@ -310,7 +310,7 @@ export class GuideController {
       ['Turn-Up', '공개 카드', isKo ? '1트릭에 딜러 앞에 공개되는 트럼프 결정 카드' : 'Dealer’s 13th card shown face-up during Trick 1'],
       ['Book', '북 (6트릭)', isKo ? '득점 기준이 되는 기본 6트릭' : 'First 6 tricks won by a team (tricks above 6 score)'],
       ['Odd Trick', '오드 트릭', isKo ? '7번째 트릭, 1점의 시작점' : 'The 7th trick, worth the first point'],
-      ['Ruff', '커트 (러프)', isKo ? '선공 무늬가 없을 때 트럼프로 트릭을 따는 수' : 'Playing a trump when void in the led suit'],
+      ['Ruff', '러프 (트럼프 제압)', isKo ? '선공 무늬가 없을 때 트럼프로 트릭을 따는 수' : 'Playing a trump when void in the led suit'],
       ['Honors', '아너', isKo ? '트럼프 A, K, Q, J (선택 규칙 +2 / +4점)' : 'Trump A, K, Q, J (optional +2 or +4 bonus)'],
       ['Rubber', '러버', isKo ? '5점 게임을 먼저 2번 이기는 매치 단위' : 'Best-of-three match (first to win 2 Games)'],
       ['Eldest Hand', '초구 선공', isKo ? '딜러 왼쪽에서 1트릭을 여는 플레이어' : 'Player to the dealer’s left who leads Trick 1'],
