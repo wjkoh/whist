@@ -1499,3 +1499,11 @@ body {
   .player-hand:has(.playing-card:nth-child(11)) .card-size-hand { margin-left: -29px; }
   .welcome-art-fan { display: none; }
 }
+
+@media (max-height: 540px) {
+  .modal-backdrop { align-items: flex-start; padding: 8px; }
+  .modal-card { max-height: calc(100svh - 16px); padding: 12px; }
+  .welcome-art-fan, .welcome-copy p { display: none; }
+  .welcome-hero { margin-bottom: 8px; }
+  .welcome-cards { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+}
