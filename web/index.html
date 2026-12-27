@@ -6,7 +6,7 @@
   <title>Whist (휘스트) | Classic 4-Player Partnership Card Game</title>
   <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
-  <link rel="stylesheet" href="./css/style.css?v=20261227p" />
+  <link rel="stylesheet" href="./css/style.css?v=20261227q" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -62,34 +62,35 @@
             <span class="tile-sub">/ 13</span>
           </div>
         </div>
-        <div class="gauge-track">
-          <div id="gauge-bar-us" class="gauge-fill-us" style="width:0%"></div>
-          <div class="gauge-marker" style="left:46.15%"></div>
-          <div id="gauge-bar-them" class="gauge-fill-them" style="width:0%"></div>
-          <div class="gauge-pixel-grid" aria-hidden="true"></div>
-        </div>
+        <div class="gauge-pips" id="gauge-pips" aria-label="Tricks won this hand"></div>
+        <div class="gauge-status" id="gauge-status"></div>
       </div>
 
       <!-- Match Scoreboard (Game to 5, Rubber of 2) -->
       <div class="match-box" id="match-box">
+        <div class="match-leader-bar" id="match-leader-bar">
+          <span id="match-leader-text">Match Tied</span>
+        </div>
         <div class="match-row match-head">
           <span></span>
           <span id="m-lbl-pts">Pts / 5</span>
           <span id="m-lbl-games">Games</span>
           <span id="m-lbl-rubbers">Rubbers</span>
         </div>
-        <div class="match-row">
+        <div class="match-row match-team-row" id="m-row-us">
           <strong class="m-us" id="m-us-name">Us (S/N)</strong>
           <span id="m-us-pts">0</span>
           <span id="m-us-games">0</span>
           <span id="m-us-rubbers">0</span>
         </div>
-        <div class="match-row">
+        <div class="match-goal-pips" id="m-us-pips" aria-hidden="true"></div>
+        <div class="match-row match-team-row" id="m-row-them">
           <strong class="m-them" id="m-them-name">Them (W/E)</strong>
           <span id="m-them-pts">0</span>
           <span id="m-them-games">0</span>
           <span id="m-them-rubbers">0</span>
         </div>
+        <div class="match-goal-pips" id="m-them-pips" aria-hidden="true"></div>
       </div>
 
       <!-- Live AI Intelligence Meter -->
@@ -150,6 +151,16 @@
           <section class="seat seat-1" id="seat-1" data-seat="1"></section>
           <section class="seat seat-2" id="seat-2" data-seat="2"></section>
           <section class="seat seat-3" id="seat-3" data-seat="3"></section>
+        </div>
+
+        <!-- Compact Mobile/Tablet Live Team Scoreboard (Hand Tricks + Overall Match Lead) -->
+        <div class="mobile-team-strip" id="mobile-team-strip" aria-label="Team scoreboard">
+          <div class="mts-row">
+            <span class="mts-side mts-us" id="mts-us">Us 0</span>
+            <span class="mts-match" id="mts-match">Match 0–0</span>
+            <span class="mts-side mts-them" id="mts-them">0 Them</span>
+          </div>
+          <div class="gauge-pips mts-pips" id="m-trick-pips" aria-hidden="true"></div>
         </div>
 
         <div id="table-banner" class="table-banner hidden"></div>
@@ -379,6 +390,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261227p"></script>
+  <script type="module" src="./js/app.js?v=20261227q"></script>
 </body>
 </html>

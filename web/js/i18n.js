@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227p';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227q';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -89,6 +89,15 @@ export const STRINGS = {
     matchGamesLabel: 'Games',
     matchPtsLabel: 'Pts / {goal}',
     matchRubbersLabel: 'Rubbers',
+    matchLeadUs: 'Us Leads Match',
+    matchLeadThem: 'Them Leads Match',
+    matchTied: 'Match Tied',
+    matchShort: 'Match {us}–{them}',
+    handStatusUsOver: 'Us +{pts} over Book',
+    handStatusThemOver: 'Them +{pts} over Book',
+    handStatusUsLead: 'Us leads · {left} left',
+    handStatusThemLead: 'Them leads · {left} left',
+    handStatusTied: 'Tied · {left} left',
 
     // Banners & Hints
     bannerTurnUp: '{dealer} turned up {card} · {suit} is trump',
@@ -252,6 +261,15 @@ export const STRINGS = {
     matchGamesLabel: '게임',
     matchPtsLabel: '점수 / {goal}',
     matchRubbersLabel: '러버',
+    matchLeadUs: '우리 팀 우세',
+    matchLeadThem: '상대 팀 우세',
+    matchTied: '매치 동점',
+    matchShort: '매치 {us}–{them}',
+    handStatusUsOver: '우리 팀 +{pts}점 확보',
+    handStatusThemOver: '상대 팀 +{pts}점 확보',
+    handStatusUsLead: '우리 팀 우세 · {left}트릭 남음',
+    handStatusThemLead: '상대 팀 우세 · {left}트릭 남음',
+    handStatusTied: '동점 · {left}트릭 남음',
 
     // Banners & Hints
     bannerTurnUp: '{dealer} 공개 {card} · 트럼프 {suit}',

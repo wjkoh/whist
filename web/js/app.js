@@ -1,17 +1,17 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261227p';
-import { sound } from './audio/sound.js?v=20261227p';
-import { bgm } from './audio/bgm.js?v=20261227p';
+import { TableGL } from './webgl/table-gl.js?v=20261227q';
+import { sound } from './audio/sound.js?v=20261227q';
+import { bgm } from './audio/bgm.js?v=20261227q';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261227p';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227p';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227p';
+} from './ui/cards-svg.js?v=20261227q';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227q';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227q';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -36,7 +36,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261227p');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261227q');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -1396,6 +1396,35 @@ class WhistApp {
     return `${items.join('')}<span class="book-count">${won}</span>`;
   }
 
+  buildTrickPipsHtml(usTricks, themTricks) {
+    const cells = [];
+    for (let i = 0; i < 13; i++) {
+      let cls = 'trick-pip';
+      if (i === 6) cls += ' is-mid-target';
+      if (i < usTricks) {
+        cls += ' is-us';
+        if (i >= 6) cls += ' is-over';
+      } else if (i >= 13 - themTricks) {
+        cls += ' is-them';
+        if (i <= 6) cls += ' is-over';
+      }
+      cells.push(`<span class="${cls}"></span>`);
+    }
+    return cells.join('');
+  }
+
+  getMatchLeader(m) {
+    if (m.rubbers[0] !== m.rubbers[1]) return m.rubbers[0] > m.rubbers[1] ? 0 : 1;
+    if (m.games[0] !== m.games[1]) return m.games[0] > m.games[1] ? 0 : 1;
+    if (m.points[0] !== m.points[1]) return m.points[0] > m.points[1] ? 0 : 1;
+    return -1;
+  }
+
+  buildGoalPipsHtml(pts, goal, teamCls) {
+    const n = Math.max(1, goal || 5);
+    return Array.from({ length: n }, (_, i) => `<span class="goal-pip ${i < pts ? teamCls : ''}"></span>`).join('');
+  }
+
   renderHud() {
     const s = this.getDisplayState();
     const L = this.prefs.lang;
@@ -1432,20 +1461,43 @@ class WhistApp {
       miniSlot.classList.add('hidden');
     }
 
-    // 13-Trick Book Gauge
+    // 13-Trick Book Gauge (13 discrete tug-of-war pips + over-book gold highlight)
     const usTricks = s.tricksWonByTeam[0];
     const themTricks = s.tricksWonByTeam[1];
+    const leftTricks = Math.max(0, 13 - usTricks - themTricks);
     document.getElementById('gauge-us-label').textContent = t(L, 'teamUs');
     document.getElementById('gauge-them-label').textContent = t(L, 'teamThem');
     document.getElementById('gauge-book-lbl').textContent = t(L, 'bookTarget');
     document.getElementById('gauge-us-val').textContent = String(usTricks);
     document.getElementById('gauge-them-val').textContent = String(themTricks);
-    document.getElementById('gauge-bar-us').style.width = `${(usTricks / 13) * 100}%`;
-    document.getElementById('gauge-bar-them').style.width = `${(themTricks / 13) * 100}%`;
+    const pipsHtml = this.buildTrickPipsHtml(usTricks, themTricks);
+    const desktopPips = document.getElementById('gauge-pips');
+    if (desktopPips) desktopPips.innerHTML = pipsHtml;
     document.getElementById('tile-us').classList.toggle('is-blazing', usTricks >= 7);
 
-    // Match Scoreboard
+    const statusEl = document.getElementById('gauge-status');
+    if (statusEl) {
+      statusEl.className = 'gauge-status';
+      if (usTricks >= 7) {
+        statusEl.textContent = t(L, 'handStatusUsOver', { pts: usTricks - 6 });
+        statusEl.classList.add('is-over-us');
+      } else if (themTricks >= 7) {
+        statusEl.textContent = t(L, 'handStatusThemOver', { pts: themTricks - 6 });
+        statusEl.classList.add('is-them');
+      } else if (usTricks > themTricks) {
+        statusEl.textContent = t(L, 'handStatusUsLead', { left: leftTricks });
+        statusEl.classList.add('is-us');
+      } else if (themTricks > usTricks) {
+        statusEl.textContent = t(L, 'handStatusThemLead', { left: leftTricks });
+        statusEl.classList.add('is-them');
+      } else {
+        statusEl.textContent = t(L, 'handStatusTied', { left: leftTricks });
+      }
+    }
+
+    // Match Scoreboard (with overall leader highlight & goal pips)
     const m = s.match;
+    const matchLeader = this.getMatchLeader(m);
     document.getElementById('m-lbl-pts').textContent = t(L, 'matchPtsLabel', { goal: m.gameGoal });
     document.getElementById('m-lbl-games').textContent = t(L, 'matchGamesLabel');
     document.getElementById('m-lbl-rubbers').textContent = t(L, 'matchRubbersLabel');
@@ -1457,6 +1509,39 @@ class WhistApp {
     document.getElementById('m-them-pts').textContent = String(m.points[1]);
     document.getElementById('m-them-games').textContent = String(m.games[1]);
     document.getElementById('m-them-rubbers').textContent = String(m.rubbers[1]);
+
+    const leaderBar = document.getElementById('match-leader-bar');
+    const leaderTxt = document.getElementById('match-leader-text');
+    if (leaderBar && leaderTxt) {
+      leaderBar.className = `match-leader-bar ${matchLeader === 0 ? 'lead-us' : matchLeader === 1 ? 'lead-them' : ''}`;
+      leaderTxt.textContent =
+        matchLeader === 0 ? `★ ${t(L, 'matchLeadUs')}` : matchLeader === 1 ? `★ ${t(L, 'matchLeadThem')}` : t(L, 'matchTied');
+    }
+    document.getElementById('m-row-us')?.classList.toggle('is-leader-us', matchLeader === 0);
+    document.getElementById('m-row-them')?.classList.toggle('is-leader-them', matchLeader === 1);
+    const usPips = document.getElementById('m-us-pips');
+    if (usPips) usPips.innerHTML = this.buildGoalPipsHtml(m.points[0], m.gameGoal, 'is-us');
+    const themPips = document.getElementById('m-them-pips');
+    if (themPips) themPips.innerHTML = this.buildGoalPipsHtml(m.points[1], m.gameGoal, 'is-them');
+
+    // Compact Mobile/Tablet Live Team Score Strip
+    const mtsUs = document.getElementById('mts-us');
+    const mtsThem = document.getElementById('mts-them');
+    const mtsMatch = document.getElementById('mts-match');
+    const mtsPips = document.getElementById('m-trick-pips');
+    if (mtsUs && mtsThem && mtsMatch && mtsPips) {
+      const usOver = usTricks >= 7 ? `<span class="mts-over">+${usTricks - 6}</span>` : '';
+      const themOver = themTricks >= 7 ? `<span class="mts-over">+${themTricks - 6}</span>` : '';
+      mtsUs.innerHTML = `${t(L, 'teamUsShort')} ${usTricks}${usOver}`;
+      mtsThem.innerHTML = `${themOver}${themTricks} ${t(L, 'teamThemShort')}`;
+      const hasGR = m.games[0] > 0 || m.games[1] > 0 || m.rubbers[0] > 0 || m.rubbers[1] > 0;
+      const gTag = hasGR ? (L === 'ko' ? ` · ${m.games[0]}:${m.games[1]}G` : ` · ${m.games[0]}–${m.games[1]}G`) : '';
+      const leadArrow = matchLeader === 0 ? '◀ ' : matchLeader === 1 ? ' ▶' : '';
+      const scoreCore = `${t(L, 'matchShort', { us: m.points[0], them: m.points[1] })}${gTag}`;
+      mtsMatch.textContent = matchLeader === 0 ? `${leadArrow}${scoreCore}` : matchLeader === 1 ? `${scoreCore}${leadArrow}` : scoreCore;
+      mtsMatch.className = `mts-match ${matchLeader === 0 ? 'lead-us' : matchLeader === 1 ? 'lead-them' : ''}`;
+      mtsPips.innerHTML = pipsHtml;
+    }
 
     // Live AI Intelligence Meter
     const lvl = this.getEffectiveAiLevel();
