@@ -1,17 +1,17 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261227l';
-import { sound } from './audio/sound.js?v=20261227l';
-import { bgm } from './audio/bgm.js?v=20261227l';
+import { TableGL } from './webgl/table-gl.js?v=20261227m';
+import { sound } from './audio/sound.js?v=20261227m';
+import { bgm } from './audio/bgm.js?v=20261227m';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261227l';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227l';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227l';
+} from './ui/cards-svg.js?v=20261227m';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227m';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227m';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -36,7 +36,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261227l');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261227m');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -112,7 +112,8 @@ class WhistApp {
     this.freezeDisplayState = null;
     this.runToken = 0;
     this.coachHighlightCard = -1;
-    this.armedCard = null;
+    this.stagedCard = null;
+    this.renderedStagedCard = null;
     this.coachTurnKey = '';
     this.coachPending = false;
     this.coachRequestId = 0;
@@ -428,23 +429,17 @@ class WhistApp {
     });
     document.getElementById('chk-two-tap').addEventListener('change', (e) => {
       this.prefs.twoTapPlay = e.target.checked;
-      this.armedCard = null;
       this.savePrefs();
+      this.setStagedCard(null);
       this.render();
     });
-    document.getElementById('btn-confirm-play').addEventListener('click', () => {
-      if (this.armedCard !== null) this.handleHumanCardClick(this.armedCard);
-    });
-    document.getElementById('btn-cancel-play').addEventListener('click', () => {
-      this.armedCard = null;
-      this.renderPlayerHand();
-      this.renderHintStrip();
-    });
     document.getElementById('table-stage').addEventListener('click', (e) => {
-      if (this.armedCard !== null && (e.target.id === 'table-stage' || e.target.id === 'center-arena')) {
-        this.armedCard = null;
-        this.renderPlayerHand();
-        this.renderHintStrip();
+      if (
+        this.stagedCard !== null &&
+        !e.target.closest('.playing-card, .trick-slot.is-staged, .coach-popover, button')
+      ) {
+        sound.bidClick();
+        this.setStagedCard(null);
       }
     });
     document.getElementById('chk-crt').addEventListener('change', (e) => {
@@ -525,10 +520,8 @@ class WhistApp {
           tracker.classList.add('hidden');
           document.getElementById('btn-tracker')?.classList.remove('active');
         }
-        if (this.armedCard !== null) {
-          this.armedCard = null;
-          this.renderPlayerHand();
-          this.renderHintStrip();
+        if (this.stagedCard !== null) {
+          this.setStagedCard(null);
         }
       }
     });
@@ -743,7 +736,6 @@ class WhistApp {
     this.coachPending = false;
     document.getElementById('coach-popover').classList.add('hidden');
     this.coachHighlightCard = -1;
-    this.armedCard = null;
     this.coachTurnKey = '';
     if (this.state) this.renderPlayerHand();
   }
@@ -853,10 +845,30 @@ class WhistApp {
     );
   }
 
+  getStagedCard() {
+    if (this.stagedCard === null || !this.state || this.botBusy || this.actionBusy || this.trickFreeze) return null;
+    if (this.state.phase !== 'playing' || this.state.currentPlayer !== 0) return null;
+    if (!this.isTwoTapActive() || this.legal.legalCards.length <= 1) return null;
+    if (!this.legal.legalCards.includes(this.stagedCard)) return null;
+    return this.stagedCard;
+  }
+
+  setStagedCard(card) {
+    if (this.stagedCard === card) return;
+    this.stagedCard = card;
+    if (card === null) this.renderedStagedCard = null;
+    if (this.state) {
+      this.renderPlayerHand();
+      this.renderTrickArena();
+      this.renderHintStrip();
+    }
+  }
+
   ingestResponse(resp) {
     this.state = resp.state;
     this.legal = resp.legal || { legalCards: [], reasons: {} };
-    this.armedCard = null;
+    this.stagedCard = null;
+    this.renderedStagedCard = null;
     this.saveSession();
   }
 
@@ -866,11 +878,7 @@ class WhistApp {
     if (this.state.phase !== 'playing' || this.state.currentPlayer !== 0) return;
 
     if (!this.legal.legalCards.includes(card)) {
-      if (this.armedCard !== null) {
-        this.armedCard = null;
-        this.renderPlayerHand();
-        this.renderHintStrip();
-      }
+      if (this.stagedCard !== null) this.setStagedCard(null);
       const reasonCode = this.legal.reasons[card];
       if (reasonCode) {
         this.showBanner(t(this.prefs.lang, `reason_${reasonCode}`), 'crimson', 1800);
@@ -879,16 +887,26 @@ class WhistApp {
     }
 
     if (this.isTwoTapActive() && this.legal.legalCards.length > 1) {
-      if (this.armedCard !== card) {
-        this.armedCard = card;
-        sound.cardHover();
-        this.renderPlayerHand();
-        this.renderHintStrip();
+      if (this.getStagedCard() === card) {
+        sound.bidClick();
+        this.setStagedCard(null);
         return;
       }
-      this.armedCard = null;
+      sound.cardHover();
+      this.setStagedCard(card);
+      return;
     }
 
+    this.stagedCard = null;
+    this.renderedStagedCard = null;
+    this.executePlayCard(0, card);
+  }
+
+  commitStagedCard() {
+    const card = this.getStagedCard();
+    if (card === null) return;
+    this.stagedCard = null;
+    this.renderedStagedCard = null;
     this.executePlayCard(0, card);
   }
 
@@ -1570,41 +1588,76 @@ class WhistApp {
     for (let p = 0; p < 4; p++) {
       const slot = slots.querySelector(`.slot-${p}`);
       slot.innerHTML = '';
-      slot.classList.remove('is-winning');
-    }
-    if (activePlays.length === 0) {
-      this.renderedTrickCards = nextRendered;
-      return;
+      slot.classList.remove('is-winning', 'is-staged');
     }
 
-    const leadSuit = this.trickFreeze ? this.trickFreeze.leadSuit : s.trickLeadSuit;
-    const winSeat = this.trickFreeze
-      ? this.trickFreeze.winner
-      : this.computePartialWinnerSeat(activePlays, s.trumpSuit, leadSuit);
+    if (activePlays.length > 0) {
+      const leadSuit = this.trickFreeze ? this.trickFreeze.leadSuit : s.trickLeadSuit;
+      const winSeat = this.trickFreeze
+        ? this.trickFreeze.winner
+        : this.computePartialWinnerSeat(activePlays, s.trumpSuit, leadSuit);
 
-    for (const pl of activePlays) {
-      const slot = slots.querySelector(`.slot-${pl.player}`);
-      const cardEl = createCardElement(pl.card, {
+      for (const pl of activePlays) {
+        const slot = slots.querySelector(`.slot-${pl.player}`);
+        const cardEl = createCardElement(pl.card, {
+          trump: s.trumpSuit,
+          showBadges: this.prefs.showBadges,
+          fourColor: this.prefs.fourColor,
+          lang: L,
+          size: 'trick',
+        });
+        if (this.renderedTrickCards.get(pl.player) !== pl.card) {
+          cardEl.classList.add('card-just-played');
+        }
+        nextRendered.set(pl.player, pl.card);
+        slot.appendChild(cardEl);
+        const tag = document.createElement('span');
+        tag.className = 'trick-seat-tag';
+        tag.textContent = SEAT_NAMES[L][pl.player];
+        slot.appendChild(tag);
+        if (pl.player === winSeat) {
+          slot.classList.add('is-winning');
+        }
+      }
+    }
+    this.renderedTrickCards = nextRendered;
+
+    // Position-as-state: staged card sits right in front of your deck in slot-0
+    const staged = this.getStagedCard();
+    if (staged !== null && !nextRendered.has(0)) {
+      const slot0 = slots.querySelector('.slot-0');
+      slot0.classList.add('is-staged');
+      const stagedEl = createCardElement(staged, {
         trump: s.trumpSuit,
+        turnUpCard: s.turnUpCard,
+        turnUpVisible: s.turnUpVisible && s.dealer === 0,
         showBadges: this.prefs.showBadges,
         fourColor: this.prefs.fourColor,
         lang: L,
         size: 'trick',
       });
-      if (this.renderedTrickCards.get(pl.player) !== pl.card) {
-        cardEl.classList.add('card-just-played');
+      stagedEl.classList.add('card-staged');
+      if (this.renderedStagedCard !== staged) {
+        stagedEl.classList.add('card-just-staged');
       }
-      nextRendered.set(pl.player, pl.card);
-      slot.appendChild(cardEl);
-      const tag = document.createElement('span');
-      tag.className = 'trick-seat-tag';
-      tag.textContent = SEAT_NAMES[L][pl.player];
-      slot.appendChild(tag);
-      if (pl.player === winSeat) {
-        slot.classList.add('is-winning');
-      }
+      stagedEl.setAttribute('aria-label', `${formatCardText(staged)} — ${t(L, 'stageTapToPlay')}`);
+      const commit = (e) => {
+        e.stopPropagation();
+        this.commitStagedCard();
+      };
+      stagedEl.addEventListener('click', commit);
+      slot0.appendChild(stagedEl);
+
+      const tagBtn = document.createElement('button');
+      tagBtn.type = 'button';
+      tagBtn.className = 'trick-seat-tag stage-play-tag';
+      tagBtn.textContent = t(L, 'stageTapToPlay');
+      tagBtn.addEventListener('click', commit);
+      slot0.appendChild(tagBtn);
+      this.renderedStagedCard = staged;
+    } else {
+      this.renderedStagedCard = null;
     }
-    this.renderedTrickCards = nextRendered;
   }
 
   computePartialWinnerSeat(plays, trump, leadSuit) {
@@ -1630,8 +1683,34 @@ class WhistApp {
     const L = this.prefs.lang;
     const hand = s.hands[0] || [];
     const myTurn = s.phase === 'playing' && s.currentPlayer === 0 && !this.botBusy && !this.trickFreeze;
+    const staged = this.getStagedCard();
 
     hand.forEach((card, idx) => {
+      const mid = (hand.length - 1) / 2;
+      const offset = idx - mid;
+      const arcDrop = Math.min(20, offset * offset * 0.52);
+
+      if (myTurn && card === staged) {
+        const ghost = document.createElement('button');
+        ghost.type = 'button';
+        ghost.className = 'playing-card card-size-hand card-staged-ghost';
+        ghost.dataset.cardId = String(card);
+        ghost.setAttribute('aria-pressed', 'true');
+        ghost.setAttribute('aria-label', formatCardText(card));
+        ghost.innerHTML = '<span class="ghost-return-ico" aria-hidden="true">↩</span>';
+        ghost.style.zIndex = String(10 + idx);
+        ghost.style.setProperty('--card-idx', String(idx));
+        ghost.style.setProperty('--fan-rot', `${(offset * 1.45).toFixed(2)}deg`);
+        ghost.style.setProperty('--fan-y', `${arcDrop.toFixed(1)}px`);
+        ghost.addEventListener('click', (e) => {
+          e.stopPropagation();
+          sound.bidClick();
+          this.setStagedCard(null);
+        });
+        container.appendChild(ghost);
+        return;
+      }
+
       let legal = true;
       let illegalTooltip = '';
       if (myTurn) {
@@ -1655,14 +1734,6 @@ class WhistApp {
         illegalTooltip,
       });
 
-      if (myTurn && card === this.armedCard) {
-        el.classList.add('card-armed');
-        el.setAttribute('aria-pressed', 'true');
-      }
-
-      const mid = (hand.length - 1) / 2;
-      const offset = idx - mid;
-      const arcDrop = Math.min(20, offset * offset * 0.52);
       el.style.zIndex = String(10 + idx);
       el.style.setProperty('--card-idx', String(idx));
       el.style.setProperty('--fan-rot', `${(offset * 1.45).toFixed(2)}deg`);
@@ -1679,31 +1750,22 @@ class WhistApp {
   renderHintStrip() {
     const strip = document.getElementById('hint-strip');
     const textEl = document.getElementById('hint-strip-text');
-    const confirmBar = document.getElementById('play-confirm-bar');
     const s = this.state;
     const L = this.prefs.lang;
 
-    const myTurn = s && s.phase === 'playing' && s.currentPlayer === 0 && !this.botBusy && !this.trickFreeze;
-    if (myTurn && this.armedCard !== null && this.legal.legalCards.includes(this.armedCard)) {
-      strip.classList.remove('hidden');
-      strip.classList.add('is-confirming');
-      textEl.classList.add('hidden');
-      confirmBar.classList.remove('hidden');
-      document.getElementById('btn-confirm-play').textContent = t(L, 'btnPlayConfirm', {
-        card: formatCardText(this.armedCard),
-      });
-      return;
-    }
-
-    strip.classList.remove('is-confirming');
-    confirmBar.classList.add('hidden');
-    textEl.classList.remove('hidden');
+    const staged = this.getStagedCard();
+    strip.classList.toggle('is-staged-hint', staged !== null);
 
     if (!this.prefs.showHints || !s) {
       strip.classList.add('hidden');
       return;
     }
     strip.classList.remove('hidden');
+
+    if (staged !== null) {
+      textEl.textContent = t(L, 'hintStaged');
+      return;
+    }
 
     let msg = '';
 

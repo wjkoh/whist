@@ -891,6 +891,43 @@ button,
   transform: translateY(-6px) scale(1.06);
 }
 
+.trick-slot.slot-0.is-staged {
+  transform: translateX(-50%) rotate(0deg) !important;
+  z-index: 24;
+  cursor: pointer;
+}
+.trick-slot.is-staged .playing-card.card-staged {
+  cursor: pointer;
+  outline: 3px solid var(--amber-bright);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+  touch-action: manipulation;
+}
+.trick-slot.is-staged .playing-card.card-just-staged {
+  animation: cardStagePop 0.18s steps(5);
+}
+@keyframes cardStagePop {
+  0%   { opacity: 0.5; transform: scale(0.9); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.trick-slot .stage-play-tag {
+  position: relative;
+  z-index: 2;
+  cursor: pointer;
+  background: var(--amber-bright);
+  color: #161004;
+  border: 2px solid var(--ink-outline);
+  box-shadow: 0 3px 0 var(--ink-outline);
+  font-family: inherit;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.trick-slot .stage-play-tag:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink-outline);
+}
+
 .trick-slot .playing-card.card-just-played { animation: cardSlam 0.24s steps(6); }
 
 @keyframes cardSlam {
@@ -941,29 +978,9 @@ button,
   max-width: min(880px, 94vw);
 }
 
-.hint-strip.is-confirming {
-  padding: 4px 7px;
+.hint-strip.is-staged-hint {
   border-color: var(--amber-bright);
-  background: #1f2738;
-  box-shadow: 0 3px 0 var(--ink-outline);
-}
-.play-confirm-bar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.play-confirm-bar .btn-gold {
-  height: 32px;
-  padding: 0 16px;
-  font-size: 13px;
-  min-width: 112px;
-}
-.play-confirm-bar .btn-ghost {
-  height: 32px;
-  width: 32px;
-  padding: 0;
-  font-size: 15px;
+  color: #fff6dc;
 }
 
 .player-area {
@@ -1075,31 +1092,26 @@ button,
   z-index: 38 !important;
 }
 
-.player-hand .playing-card.card-armed,
-.player-hand .playing-card.card-coach.card-armed {
+.player-hand .playing-card.card-staged-ghost,
+.player-hand .playing-card.card-staged-ghost:hover {
   animation: none;
-  transform: translateY(-16px) rotate(0deg) scale(1.06);
-  outline: 4px solid var(--amber-bright);
-  box-shadow: 0 6px 0 var(--amber-lip), 0 10px 0 var(--card-ink);
-  z-index: 46 !important;
+  background: rgba(247, 198, 79, 0.10);
+  border: 2px dashed var(--amber-bright);
+  outline: none;
+  box-shadow: none;
+  color: var(--amber-bright);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.86;
+  transform: translateY(var(--fan-y)) rotate(var(--fan-rot));
 }
-.player-hand .playing-card.card-armed::after {
-  content: '✓';
-  position: absolute;
-  top: -7px;
-  right: -5px;
-  width: 16px;
-  height: 16px;
-  display: grid;
-  place-items: center;
-  background: var(--amber-bright);
-  color: #171204;
-  border: 2px solid var(--ink-outline);
-  font-size: 10px;
-  font-weight: 700;
+.card-staged-ghost .ghost-return-ico {
+  font-size: 20px;
+  font-weight: 800;
   line-height: 1;
   pointer-events: none;
-  z-index: 12;
 }
 
 .playing-card.card-illegal { animation: none; filter: brightness(0.52) saturate(0.42); cursor: not-allowed; }
@@ -1652,20 +1664,16 @@ button,
   .player-hand .playing-card.card-illegal:active {
     transform: none !important;
   }
-  .player-hand .playing-card.card-armed {
-    transform: translateY(-6px) scale(1.04);
-    outline: 3px solid var(--amber-bright);
-    box-shadow: 0 4px 0 rgba(0, 0, 0, 0.58);
-    z-index: 46 !important;
+  .player-hand .playing-card.card-staged-ghost,
+  .player-hand .playing-card.card-staged-ghost:hover {
+    transform: none;
+    border-width: 2px;
   }
+  .card-staged-ghost .ghost-return-ico { font-size: 15px; }
   .player-hand .playing-card.card-coach {
     transform: translateY(-3px);
     outline: 3px solid var(--cyan-bright);
     box-shadow: 0 3px 0 rgba(0, 0, 0, 0.52);
-  }
-  .player-hand .playing-card.card-coach.card-armed {
-    transform: translateY(-6px) scale(1.04);
-    outline: 3px solid var(--amber-bright);
   }
   .card-size-hand .corner-tl { top: 4px; left: 4px; gap: 1px; }
   .card-size-hand .corner-br { display: none; }

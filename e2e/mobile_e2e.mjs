@@ -520,36 +520,54 @@ async function runSuite() {
     const touchAction = await cdp.eval(`getComputedStyle(document.querySelector('#player-hand .playing-card')).touchAction`);
     assert(touchAction.includes('manipulation'), `Expected touch-action: manipulation on cards, got: ${touchAction}`);
 
-    // Tap 1 on Card 0 -> armed, NOT played
+    // Tap 1 on Card 0 -> stages card in front of deck (slot-0), leaves ghost slot in hand, does NOT play
     await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
-    const armed1 = await cdp.eval(`({
+    const staged1 = await cdp.eval(`({
       handLen: window.__whistApp.state.hands[0].length,
-      armed: window.__whistApp.armedCard,
-      confirmVisible: !document.getElementById('play-confirm-bar').classList.contains('hidden'),
-      hasArmedClass: !!document.querySelector('#player-hand .playing-card.card-armed'),
+      staged: window.__whistApp.stagedCard,
+      slotStaged: !!document.querySelector('#trick-slots .slot-0.is-staged .playing-card.card-staged'),
+      hasTag: !!document.querySelector('#trick-slots .slot-0 .stage-play-tag'),
+      hasGhost: !!document.querySelector('#player-hand .playing-card.card-staged-ghost'),
     })`);
-    assert(armed1.handLen === handBeforeTap1, 'Tap 1 on mobile must NOT immediately play card');
-    assert(armed1.armed !== null && armed1.confirmVisible && armed1.hasArmedClass, `Tap 1 should arm card & show confirm bar: ${JSON.stringify(armed1)}`);
-    await cdp.shot('whist-mobile-armed-cardA');
+    assert(staged1.handLen === handBeforeTap1, 'Tap 1 on mobile must NOT immediately play card');
+    assert(
+      staged1.staged !== null && staged1.slotStaged && staged1.hasTag && staged1.hasGhost,
+      `Tap 1 should stage card in slot-0 & leave ghost in hand: ${JSON.stringify(staged1)}`
+    );
+    await cdp.shot('whist-mobile-staged-cardA');
 
-    // Tap a DIFFERENT legal card -> switches selection cleanly without playing!
-    await cdp.touchTap('#player-hand .playing-card:not(.card-illegal):not(.card-armed)');
-    const armed2 = await cdp.eval(`({
-      handLen: window.__whistApp.state.hands[0].length,
-      armed: window.__whistApp.armedCard,
+    // Regression: clicking other HUD buttons (AI Coach, Cards tracker, Language) while staged keeps state coherent!
+    await cdp.touchTap('#btn-coach');
+    await cdp.touchTap('#btn-coach');
+    await cdp.touchTap('#btn-tracker');
+    await cdp.touchTap('#btn-tracker');
+    await cdp.touchTap('#btn-lang');
+    const stagedKo = await cdp.eval(`({
+      staged: window.__whistApp.stagedCard,
+      tag: document.querySelector('#trick-slots .slot-0 .stage-play-tag')?.textContent?.trim(),
+      slotStaged: !!document.querySelector('#trick-slots .slot-0.is-staged .playing-card.card-staged'),
     })`);
-    assert(armed2.handLen === handBeforeTap1, 'Switching selection must NOT play card');
-    assert(armed2.armed !== null && armed2.armed !== armed1.armed, 'Tapping another card must switch armedCard');
+    assert(stagedKo.staged === staged1.staged && stagedKo.slotStaged && stagedKo.tag === '탭해서 내기', `HUD toggles corrupted staged card: ${JSON.stringify(stagedKo)}`);
+    await cdp.touchTap('#btn-lang');
+
+    // Tap a DIFFERENT legal card -> swaps staged card cleanly without playing!
+    await cdp.touchTap('#player-hand .playing-card:not(.card-illegal):not(.card-staged-ghost)');
+    const staged2 = await cdp.eval(`({
+      handLen: window.__whistApp.state.hands[0].length,
+      staged: window.__whistApp.stagedCard,
+    })`);
+    assert(staged2.handLen === handBeforeTap1, 'Switching selection must NOT play card');
+    assert(staged2.staged !== null && staged2.staged !== staged1.staged, 'Tapping another card must swap stagedCard');
     await cdp.shot('whist-mobile-switched-cardB');
 
-    // Tap Cancel -> disarms cleanly
-    await cdp.touchTap('#btn-cancel-play');
-    const disarmed = await cdp.eval(`window.__whistApp.armedCard === null && document.getElementById('play-confirm-bar').classList.contains('hidden')`);
-    assert(disarmed, 'Cancel button must disarm selected card');
+    // Tap ghost slot in hand -> returns staged card cleanly to hand
+    await cdp.touchTap('#player-hand .playing-card.card-staged-ghost');
+    const returned = await cdp.eval(`window.__whistApp.stagedCard === null && !document.querySelector('#trick-slots .slot-0.is-staged')`);
+    assert(returned, 'Tapping ghost return slot must return staged card to hand');
 
-    // Tap 1 + Tap 2 on the same card -> submits Trick 1!
+    // Tap 1 in hand + Tap 2 on the staged card in front of deck -> submits Trick 1!
     await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
-    await cdp.touchTap('#player-hand .playing-card.card-armed');
+    await cdp.touchTap('#trick-slots .slot-0 .playing-card.card-staged');
 
     // Wait until all 4 cards are simultaneously visible on the table (during trickFreeze)
     await cdp.waitFor(`document.querySelectorAll('#trick-slots .trick-slot .playing-card').length === 4`, '4 cards on table');
@@ -603,12 +621,12 @@ async function runSuite() {
           return {
             transform: cs.transform,
             handLen: window.__whistApp.state.hands[0].length,
-            armed: window.__whistApp.armedCard,
+            staged: window.__whistApp.stagedCard,
           };
         })()`);
         assert(illCheck.transform === 'none', `Grayed-out illegal card tilted on touch! transform=${illCheck.transform}`);
         assert(illCheck.handLen === st.handLen, 'Touching illegal card must not play it');
-        assert(illCheck.armed === null, 'Touching illegal card must not arm it');
+        assert(illCheck.staged === null, 'Touching illegal card must not stage it');
         await cdp.shot('whist-mobile-illegal-untilt-664');
         testedIllegalTouch = true;
       }
@@ -620,14 +638,14 @@ async function runSuite() {
         testedForcedOneTap = true;
       } else if (!testedPlayBtn) {
         await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
-        await cdp.waitFor(`!document.getElementById('play-confirm-bar').classList.contains('hidden')`, 'confirm bar');
-        await cdp.touchTap('#btn-confirm-play');
-        await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, 'Play button submit');
+        await cdp.waitFor(`!!document.querySelector('#trick-slots .slot-0 .stage-play-tag')`, 'staged play tag');
+        await cdp.touchTap('#trick-slots .slot-0 .stage-play-tag');
+        await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, 'Tap to Play tag submit');
         testedPlayBtn = true;
       } else {
         await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
-        await cdp.touchTap('#player-hand .playing-card.card-armed');
-        await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, '2-tap card submit');
+        await cdp.touchTap('#trick-slots .slot-0 .playing-card.card-staged');
+        await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, 'staged card submit');
       }
       tricksPlayedByTouch++;
       await sleep(80);
@@ -664,7 +682,7 @@ async function runSuite() {
     const h2LegalLen = await cdp.eval(`window.__whistApp.legal.legalCards.length`);
     await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
     if (h2LegalLen > 1) {
-      await cdp.touchTap('#player-hand .playing-card.card-armed');
+      await cdp.touchTap('#trick-slots .slot-0 .playing-card.card-staged');
     }
     await cdp.waitFor(`!window.__whistApp.botBusy && !window.__whistApp.trickFreeze && window.__whistApp.state?.hands[0].length <= 12`, 'Hand 2 Trick 1 done');
 

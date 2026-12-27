@@ -8,8 +8,8 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js?v=20261227l';
-import { t } from '../i18n.js?v=20261227l';
+} from './cards-svg.js?v=20261227m';
+import { t } from '../i18n.js?v=20261227m';
 
 const GUIDE_TABS = {
   en: [

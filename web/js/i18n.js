@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227l';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227m';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -129,7 +129,8 @@ export const STRINGS = {
     settingCoach: 'AI Coach',
     settingHintStrip: 'Rule Hints',
     settingTwoTap: 'Two-Tap Confirm',
-    btnPlayConfirm: 'Play {card}',
+    stageTapToPlay: 'Tap to Play',
+    hintStaged: 'Tap the card in front of you to play, or pick another.',
     coachOn: 'ON',
     coachOff: 'OFF',
     settingCrt: 'CRT Scanlines',
@@ -291,7 +292,8 @@ export const STRINGS = {
     settingCoach: 'AI 코치',
     settingHintStrip: '규칙 안내 바',
     settingTwoTap: '두 번 탭해서 내기',
-    btnPlayConfirm: '{card} 내기',
+    stageTapToPlay: '탭해서 내기',
+    hintStaged: '앞에 꺼낸 카드를 다시 탭해 내거나 다른 카드를 고르세요.',
     coachOn: 'ON',
     coachOff: 'OFF',
     settingCrt: 'CRT 주사선',
