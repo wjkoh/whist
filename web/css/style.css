@@ -445,6 +445,25 @@ body {
 .hud-btn:disabled { opacity: 0.38; cursor: not-allowed; filter: grayscale(0.5); }
 
 .hud-btn-cyan { background: var(--cyan); box-shadow: inset 2px 2px 0 var(--cyan-bright), inset -2px -2px 0 var(--cyan-lip), 0 4px 0 var(--ink-outline); }
+.hud-btn-cyan.is-off {
+  background: #2b3847;
+  color: var(--ink-muted);
+  box-shadow: inset 2px 2px 0 #3f4f63, inset -2px -2px 0 #18202a, 0 4px 0 var(--ink-outline);
+}
+.coach-pill {
+  margin-left: auto;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 2px solid var(--ink-outline);
+  background: var(--amber-bright);
+  color: #171204;
+  text-shadow: none;
+}
+.hud-btn-cyan.is-off .coach-pill {
+  background: #1a202c;
+  color: var(--ink-muted);
+}
 .hud-btn-indigo { background: var(--indigo); box-shadow: inset 2px 2px 0 #b8afff, inset -2px -2px 0 var(--indigo-lip), 0 4px 0 var(--ink-outline); }
 .hud-btn-amber { background: var(--amber); color: #171204; text-shadow: none; box-shadow: inset 2px 2px 0 #ffe49c, inset -2px -2px 0 var(--amber-lip), 0 4px 0 var(--ink-outline); }
 .hud-btn-slate { background: #3b4459; box-shadow: inset 2px 2px 0 #5b6885, inset -2px -2px 0 #1e2330, 0 4px 0 var(--ink-outline); height: 42px; font-size: 13.5px; }

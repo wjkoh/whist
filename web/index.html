@@ -104,8 +104,8 @@
 
       <!-- Action Keys -->
       <div class="hud-actions">
-        <button type="button" id="btn-coach" class="hud-btn hud-btn-cyan" disabled>
-          <span class="ico">✦</span><span id="lbl-coach">AI Coach</span>
+        <button type="button" id="btn-coach" class="hud-btn hud-btn-cyan active" aria-pressed="true">
+          <span class="ico">✦</span><span id="lbl-coach">AI Coach</span><span id="coach-state-pill" class="coach-pill">ON</span>
         </button>
         <button type="button" id="btn-tracker" class="hud-btn hud-btn-indigo">
           <span class="ico">▦</span><span id="lbl-tracker">Cards</span>
@@ -328,6 +328,10 @@
         <label class="setting-toggle">
           <span id="s-badges-lbl">Trump Card Badges</span>
           <input type="checkbox" id="chk-badges" checked />
+        </label>
+        <label class="setting-toggle">
+          <span id="s-coach-lbl">AI Coach Always On</span>
+          <input type="checkbox" id="chk-coach" checked />
         </label>
         <label class="setting-toggle">
           <span id="s-hints-lbl">Live Rule Hint Bar</span>

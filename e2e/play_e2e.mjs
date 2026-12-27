@@ -238,13 +238,31 @@ async function playCompleteHandAsHuman(cdp, { midShotName = null } = {}) {
         }
       }
 
-      // Query AI Coach on tricks 1, 5, and 9
+      // Verify AI Coach auto-shows by default on Tricks 1 and 5, and respects manual OFF toggle on Trick 8 -> back ON on Trick 10
       let playedViaCoach = false;
-      if (snap.trick === 1 || snap.trick === 5 || snap.trick === 9) {
-        await cdp.click('#btn-coach');
-        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'coach popover');
+      if (snap.trick === 1 || snap.trick === 5) {
+        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'auto coach popover');
         const body = await cdp.eval(`document.getElementById('coach-body').textContent`);
         assert(body && !body.includes('{'), `Bad coach text: ${body}`);
+        stats.coachUsed++;
+        playedViaCoach = await cdp.eval(`(() => {
+          const el = document.querySelector('#player-hand .playing-card.card-coach:not(.card-illegal)');
+          if (!el) return false;
+          el.click();
+          return true;
+        })()`);
+      } else if (snap.trick === 8) {
+        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'coach on before manual off');
+        await cdp.click('#btn-coach');
+        await cdp.waitFor(`document.getElementById('coach-popover').classList.contains('hidden')`, 'coach manually turned off');
+        const isOff = await cdp.eval(`window.__whistApp.prefs.coachOn === false`);
+        assert(isOff, 'AI Coach must turn off when user clicks toggle');
+      } else if (snap.trick === 9) {
+        await sleep(220);
+        const stayedOff = await cdp.eval(`document.getElementById('coach-popover').classList.contains('hidden') && window.__whistApp.prefs.coachOn === false`);
+        assert(stayedOff, 'AI Coach must stay off across turns once turned off manually');
+        await cdp.click('#btn-coach');
+        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'coach manually turned back on');
         stats.coachUsed++;
         playedViaCoach = await cdp.eval(`(() => {
           const el = document.querySelector('#player-hand .playing-card.card-coach:not(.card-illegal)');

@@ -94,6 +94,8 @@ class WhistApp {
     this.trickFreeze = null;
     this.runToken = 0;
     this.coachHighlightCard = -1;
+    this.coachTurnKey = '';
+    this.coachPending = false;
     this.seatBubbles = ['', '', '', ''];
     this.bannerTimer = 0;
     this.lastAiAdaptation = null;
@@ -125,6 +127,7 @@ class WhistApp {
       lang: 'en',
       difficulty: 'adaptive',
       aiLevel: 50,
+      coachOn: true,
       fourColor: false,
       showBadges: true,
       showHints: true,
@@ -180,10 +183,11 @@ class WhistApp {
       await this.engine.waitReady();
       document.getElementById('loading-overlay').classList.add('fade-out');
 
-      await this.startNewRound({ silent: true, pauseBots: !this.prefs.hasVisited });
       if (!this.prefs.hasVisited) {
         this.openModal('welcome-modal');
-      } else {
+      }
+      await this.startNewRound({ silent: true, pauseBots: !this.prefs.hasVisited });
+      if (this.prefs.hasVisited) {
         this.advanceBotsIfNeeded();
       }
     } catch (err) {
@@ -201,8 +205,12 @@ class WhistApp {
     document.getElementById('btn-guide').addEventListener('click', () => this.guide.open('basics'));
     document.getElementById('btn-guide-close').addEventListener('click', () => this.guide.close());
     document.getElementById('btn-tracker').addEventListener('click', () => this.toggleTracker());
-    document.getElementById('btn-coach').addEventListener('click', () => this.requestCoachHint());
-    document.getElementById('btn-coach-close').addEventListener('click', () => this.hideCoach());
+    document.getElementById('btn-coach').addEventListener('click', () => {
+      this.setCoachEnabled(!this.prefs.coachOn, { userTriggered: true });
+    });
+    document.getElementById('btn-coach-close').addEventListener('click', () => {
+      this.setCoachEnabled(false, { userTriggered: true });
+    });
     document.getElementById('btn-lang').addEventListener('click', () => {
       this.setLanguage(this.prefs.lang === 'en' ? 'ko' : 'en');
     });
@@ -240,6 +248,7 @@ class WhistApp {
       this.tutorialMode = false;
       this.updateTutorialBanner();
       this.advanceBotsIfNeeded();
+      this.maybeAutoCoach();
     });
     document.getElementById('btn-start-guide').addEventListener('click', () => {
       this.prefs.hasVisited = true;
@@ -289,6 +298,9 @@ class WhistApp {
       this.prefs.showBadges = e.target.checked;
       this.savePrefs();
       this.render();
+    });
+    document.getElementById('chk-coach').addEventListener('change', (e) => {
+      this.setCoachEnabled(e.target.checked, { userTriggered: true });
     });
     document.getElementById('chk-hints').addEventListener('change', (e) => {
       this.prefs.showHints = e.target.checked;
@@ -341,7 +353,6 @@ class WhistApp {
       if (e.key === 'Escape') {
         this.guide.close();
         this.closeModal('settings-modal');
-        this.hideCoach();
       }
     });
   }
@@ -426,6 +437,7 @@ class WhistApp {
     document.getElementById('s-honors-lbl').textContent = t(L, 'settingHonors');
     document.getElementById('s-4c-lbl').textContent = t(L, 'settingFourColor');
     document.getElementById('s-badges-lbl').textContent = t(L, 'settingBadges');
+    document.getElementById('s-coach-lbl').textContent = t(L, 'settingCoach');
     document.getElementById('s-hints-lbl').textContent = t(L, 'settingHintStrip');
     document.getElementById('s-crt-lbl').textContent = t(L, 'settingCrt');
     document.getElementById('s-sound-lbl').textContent = t(L, 'settingSound');
@@ -450,7 +462,16 @@ class WhistApp {
     document.getElementById('chk-honors').checked = !!this.prefs.match.honorsEnabled;
     document.getElementById('chk-four-color').checked = this.prefs.fourColor;
     document.getElementById('chk-badges').checked = this.prefs.showBadges;
+    document.getElementById('chk-coach').checked = !!this.prefs.coachOn;
     document.getElementById('chk-hints').checked = this.prefs.showHints;
+
+    const coachBtn = document.getElementById('btn-coach');
+    const coachPill = document.getElementById('coach-state-pill');
+    const on = !!this.prefs.coachOn;
+    coachBtn.classList.toggle('active', on);
+    coachBtn.classList.toggle('is-off', !on);
+    coachBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (coachPill) coachPill.textContent = on ? t(L, 'coachOn') : t(L, 'coachOff');
     document.getElementById('chk-crt').checked = !!this.prefs.crtOn;
     document.getElementById('chk-sound').checked = this.prefs.soundOn;
     document.getElementById('guide-modal-title').textContent = t(L, 'guideModalTitle');
@@ -518,7 +539,38 @@ class WhistApp {
   hideCoach() {
     document.getElementById('coach-popover').classList.add('hidden');
     this.coachHighlightCard = -1;
+    this.coachTurnKey = '';
     if (this.state) this.renderPlayerHand();
+  }
+
+  setCoachEnabled(enabled, { userTriggered = false } = {}) {
+    this.prefs.coachOn = !!enabled;
+    this.savePrefs();
+    this.applyPrefsToUI();
+    if (!this.prefs.coachOn) {
+      this.hideCoach();
+      if (userTriggered) sound.bidClick();
+    } else {
+      this.coachTurnKey = '';
+      if (userTriggered) sound.bidClick();
+      this.maybeAutoCoach();
+    }
+  }
+
+  getCoachTurnKey() {
+    const s = this.state;
+    if (!s) return '';
+    return `${s.roundNumber}:${s.trickNumber}:${(s.currentTrick || []).length}:${(s.hands?.[0] || []).length}:${this.prefs.lang}`;
+  }
+
+  maybeAutoCoach() {
+    if (!this.prefs.coachOn) return;
+    if (!this.state || this.state.phase !== 'playing' || this.state.currentPlayer !== 0) return;
+    if (this.botBusy || this.trickFreeze) return;
+    if (document.getElementById('welcome-modal').classList.contains('open')) return;
+    const key = this.getCoachTurnKey();
+    if (!key || this.coachTurnKey === key || this.coachPending) return;
+    this.requestCoachHint({ silent: true, turnKey: key });
   }
 
   // ==================== ROUND LIFECYCLE ====================
@@ -713,10 +765,12 @@ class WhistApp {
   }
 
   // ==================== AI COACH ====================
-  async requestCoachHint() {
+  async requestCoachHint({ silent = false, turnKey = null } = {}) {
     if (!this.state || this.state.currentPlayer !== 0 || this.botBusy || this.trickFreeze) return;
-    const btn = document.getElementById('btn-coach');
-    btn.disabled = true;
+    const key = turnKey || this.getCoachTurnKey();
+    const tok = this.runToken;
+    this.coachPending = true;
+    this.coachTurnKey = key;
 
     try {
       const resp = await this.engine.call({
@@ -725,6 +779,7 @@ class WhistApp {
         player: 0,
         difficulty: 'master',
       });
+      if (tok !== this.runToken || !this.prefs.coachOn || this.getCoachTurnKey() !== key) return;
       const dec = resp.decision;
       const L = this.prefs.lang;
       this.coachHighlightCard = dec.card;
@@ -740,9 +795,9 @@ class WhistApp {
         wrEl.classList.add('hidden');
       }
       document.getElementById('coach-popover').classList.remove('hidden');
-      sound.bidClick();
+      if (!silent) sound.bidClick();
     } finally {
-      this.renderHud();
+      this.coachPending = false;
     }
   }
 
@@ -990,6 +1045,7 @@ class WhistApp {
     if (!tracker.classList.contains('hidden')) {
       renderCardTracker(tracker, this.state, this.prefs.lang, this.prefs.fourColor);
     }
+    this.maybeAutoCoach();
   }
 
   buildZigZagBooksHtml(seat, state, lang) {
@@ -1119,13 +1175,6 @@ class WhistApp {
         segsEl.innerHTML = Array.from({ length: 10 }, (_, idx) => `<span class="ai-seg ${idx < lit ? 'is-on' : ''}"></span>`).join('');
       }
     }
-
-    document.getElementById('btn-coach').disabled = !(
-      s.currentPlayer === 0 &&
-      !this.botBusy &&
-      !this.trickFreeze &&
-      s.phase === 'playing'
-    );
   }
 
   updateTutorialBanner() {
