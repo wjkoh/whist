@@ -13,10 +13,17 @@ tasks:
       - go test -race -count=1 ./...
 
   test:e2e:
-    desc: Run real-world headless Chrome human-play E2E tests against compiled WASM app
+    desc: Run real-world headless Chrome desktop + mobile touch E2E tests against compiled WASM app
     deps: ["build:wasm"]
     cmds:
       - node ./e2e/play_e2e.mjs
+      - node ./e2e/mobile_e2e.mjs
+
+  test:e2e:mobile:
+    desc: Run mobile touch and responsive layout E2E suite
+    deps: ["build:wasm"]
+    cmds:
+      - node ./e2e/mobile_e2e.mjs
 
   sim:
     desc: Run multi-core Go AI self-play benchmark

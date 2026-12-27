@@ -1,0 +1,535 @@
+#!/usr/bin/env node
+// Whist (휘스트) — Mobile Touch & Responsive Layout E2E Test Suite
+// Exercises real CDP touch events (Input.dispatchTouchEvent) across mobile viewports:
+//   1. Zero-overflow Welcome modal across 5 mobile sizes (EN & KO)
+//   2. Settings modal sticky footer & zero-scroll touch tap on Reset Match
+//   3. Touch taps on New Hand, Replay Tutorial, Brand Welcome Re-open, Guide, Tracker, BGM
+//   4. Zero-overlap bounding-box audit during a full 4-card active trick (seats vs cards vs coach vs hand)
+//   5. Mid-hand mobile reload persistence
+//   6. Desktop 1440x900 compass layout preservation check
+
+import { spawn } from 'node:child_process';
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEB_DIR = path.resolve(__dirname, '../web');
+
+const args = process.argv.slice(2);
+function getArg(flag, fallback = null) {
+  const idx = args.indexOf(flag);
+  return idx >= 0 && args[idx + 1] ? args[idx + 1] : fallback;
+}
+const TARGET_URL_ARG = getArg('--url');
+const SHOTS_DIR = getArg('--shots');
+if (SHOTS_DIR) fs.mkdirSync(SHOTS_DIR, { recursive: true });
+
+const CHROME_CANDIDATES = [
+  process.env.CHROME_BIN,
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+].filter(Boolean);
+
+const CHROME_BIN = CHROME_CANDIDATES.find((p) => fs.existsSync(p));
+if (!CHROME_BIN) {
+  console.error('Error: Google Chrome or Chromium binary not found. Set CHROME_BIN.');
+  process.exit(1);
+}
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+  '.json': 'application/json; charset=utf-8',
+};
+
+function startStaticServer(dir) {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const urlPath = (req.url || '/').split('?')[0];
+      const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+      const fullPath = path.resolve(dir, rel);
+      if (!fullPath.startsWith(dir)) {
+        res.writeHead(403);
+        res.end('Forbidden');
+        return;
+      }
+      fs.readFile(fullPath, (err, data) => {
+        if (err) {
+          res.writeHead(404);
+          res.end('Not found');
+          return;
+        }
+        const ext = path.extname(fullPath).toLowerCase();
+        res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+        res.end(data);
+      });
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({ server, url: `http://127.0.0.1:${port}/` });
+    });
+  });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const assert = (cond, msg) => {
+  if (!cond) throw new Error(`ASSERTION FAILED: ${msg}`);
+};
+
+class CDPBrowser {
+  constructor(ws) {
+    this.ws = ws;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.consoleErrors = [];
+    this.pageExceptions = [];
+    this.failedRequests = [];
+
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && this.pending.has(msg.id)) {
+        const { resolve, reject } = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) reject(new Error(msg.error.message));
+        else resolve(msg.result);
+        return;
+      }
+      if (msg.method === 'Runtime.exceptionThrown') {
+        const d = msg.params.exceptionDetails;
+        this.pageExceptions.push(`${d.text || 'Exception'} ${d.exception?.description || ''}`.trim());
+      } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
+        this.consoleErrors.push(msg.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
+      } else if (msg.method === 'Network.responseReceived') {
+        const resp = msg.params.response;
+        if (resp.status >= 400 && !resp.url.endsWith('/favicon.ico')) {
+          this.failedRequests.push(`HTTP ${resp.status} ${resp.url}`);
+        }
+      }
+    };
+  }
+
+  send(method, params = {}) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async eval(expr) {
+    const r = await this.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) {
+      throw new Error(`Eval exception: ${r.exceptionDetails.text} ${r.exceptionDetails.exception?.description || ''}`);
+    }
+    return r.result?.value;
+  }
+
+  async waitFor(expr, label = expr, timeoutMs = 25000) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < timeoutMs) {
+      if (await this.eval(expr)) return true;
+      await sleep(70);
+    }
+    throw new Error(`Timeout waiting for ${label}`);
+  }
+
+  async setViewport(width, height, mobile = true) {
+    await this.send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: mobile ? 2 : 1,
+      mobile,
+    });
+    await this.send('Emulation.setTouchEmulationEnabled', {
+      enabled: mobile,
+      maxTouchPoints: mobile ? 5 : 1,
+    });
+    await sleep(100);
+  }
+
+  async touchTap(selector) {
+    const info = await this.eval(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return { err: 'not found' };
+      if (el.disabled) return { err: 'disabled' };
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return { err: 'zero size' };
+      const cy = Math.round(r.top + r.height / 2);
+      const candidates = [Math.round(r.left + r.width / 2)];
+      if (el.classList.contains('playing-card')) {
+        candidates.push(Math.round(r.left + 10), Math.round(r.right - 10));
+      }
+      let cx = candidates[0];
+      let topEl = document.elementFromPoint(cx, cy);
+      let hit = !!topEl && (topEl === el || el.contains(topEl));
+      for (const x of candidates) {
+        const t = document.elementFromPoint(x, cy);
+        if (t && (t === el || el.contains(t))) {
+          cx = x;
+          topEl = t;
+          hit = true;
+          break;
+        }
+      }
+      const inView = r.top >= -1 && r.left >= -1 && r.bottom <= window.innerHeight + 1 && r.right <= window.innerWidth + 1;
+      return { cx, cy, inView, hit, topTag: topEl ? (topEl.id || topEl.className || topEl.tagName) : 'none', r: { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right) }, vh: window.innerHeight, vw: window.innerWidth };
+    })()`);
+    assert(!info.err, `touchTap(${selector}) failed: ${info.err}`);
+    assert(info.inView, `touchTap(${selector}) outside viewport: rect=${JSON.stringify(info.r)} viewport=${info.vw}x${info.vh}`);
+    assert(info.hit, `touchTap(${selector}) obscured by ${info.topTag} at (${info.cx},${info.cy})`);
+
+    await this.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: info.cx, y: info.cy, radiusX: 6, radiusY: 6, force: 1, id: 1 }],
+    });
+    await sleep(35);
+    await this.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    });
+    await sleep(120);
+  }
+
+  async shot(name) {
+    if (!SHOTS_DIR) return;
+    const { data } = await this.send('Page.captureScreenshot', { format: 'png' });
+    const fp = path.join(SHOTS_DIR, `${name}.png`);
+    fs.writeFileSync(fp, Buffer.from(data, 'base64'));
+    console.log(`  [shot] ${fp}`);
+  }
+}
+
+async function assertNoGameplayOverlap(cdp, label) {
+  const report = await cdp.eval(`(() => {
+    const overlap = (a, b, tol = 1.5) =>
+      a.left < b.right - tol && a.right > b.left + tol && a.top < b.bottom - tol && a.bottom > b.top + tol;
+    const vis = (el) => {
+      if (!el) return false;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || parseFloat(st.opacity) === 0) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 1 && r.height > 1;
+    };
+    const pack = (el, name) => {
+      const r = el.getBoundingClientRect();
+      return { name, left: Math.round(r.left), top: Math.round(r.top), right: Math.round(r.right), bottom: Math.round(r.bottom) };
+    };
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const seats = [...document.querySelectorAll('.seats-layer .seat-card')].filter(vis).map((el, i) => pack(el, 'seat-' + (i + 1)));
+    const slots = [...document.querySelectorAll('#trick-slots .trick-slot')].filter(el => el.children.length > 0 && vis(el)).map((el) => pack(el, 'slot-' + el.dataset.seat));
+    const coachEl = document.getElementById('coach-popover');
+    const coach = vis(coachEl) ? pack(coachEl, 'coach') : null;
+    const handEl = document.getElementById('player-hand');
+    const hand = vis(handEl) ? pack(handEl, 'hand') : null;
+
+    const issues = [];
+    // Seats vs Seats
+    for (let i = 0; i < seats.length; i++) {
+      for (let j = i + 1; j < seats.length; j++) {
+        if (overlap(seats[i], seats[j])) issues.push(seats[i].name + ' overlaps ' + seats[j].name);
+      }
+      if (seats[i].left < -1 || seats[i].right > vw + 1) issues.push(seats[i].name + ' clipped horizontally');
+    }
+    // Slots vs Seats, Coach, Hand, Viewport, and each other
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i];
+      if (s.left < -1 || s.right > vw + 1 || s.top < -1 || s.bottom > vh + 1) {
+        issues.push(s.name + ' clipped outside viewport ' + JSON.stringify(s));
+      }
+      for (const seat of seats) {
+        if (overlap(s, seat)) issues.push(s.name + ' ' + JSON.stringify(s) + ' overlaps ' + seat.name + ' ' + JSON.stringify(seat));
+      }
+      if (coach && overlap(s, coach)) issues.push(s.name + ' overlaps coach ' + JSON.stringify(coach));
+      if (hand && overlap(s, hand)) issues.push(s.name + ' overlaps hand ' + JSON.stringify(hand));
+      for (let j = i + 1; j < slots.length; j++) {
+        if (overlap(s, slots[j], 4)) issues.push(s.name + ' overlaps ' + slots[j].name);
+      }
+    }
+    return { vw, vh, seatsCount: seats.length, slotsCount: slots.length, issues, seats, slots, coach, hand };
+  })()`);
+  assert(report.seatsCount === 3, `${label}: expected 3 visible AI seats, got ${report.seatsCount}`);
+  assert(report.issues.length === 0, `${label}: layout overlap detected:\n  - ${report.issues.join('\n  - ')}`);
+  return report;
+}
+
+async function runSuite() {
+  let staticServer = null;
+  let targetUrl = TARGET_URL_ARG;
+  if (!targetUrl) {
+    const started = await startStaticServer(WEB_DIR);
+    staticServer = started.server;
+    targetUrl = started.url;
+  }
+
+  const userDataDir = fs.mkdtempSync('/tmp/whist-mobile-e2e-');
+  const chrome = spawn(CHROME_BIN, [
+    '--headless=new',
+    '--no-sandbox',
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    '--remote-debugging-port=0',
+    `--user-data-dir=${userDataDir}`,
+    'about:blank',
+  ], { stdio: ['ignore', 'pipe', 'pipe'] });
+
+  let wsUrl = null;
+  const deadline = Date.now() + 15000;
+  let stderrBuf = '';
+  chrome.stderr.on('data', (chunk) => {
+    stderrBuf += chunk.toString();
+    const m = stderrBuf.match(/DevTools listening on (ws:\/\/[^\s]+)/);
+    if (m) wsUrl = m[1];
+  });
+  while (!wsUrl && Date.now() < deadline) await sleep(60);
+  if (!wsUrl) throw new Error(`Chrome DevTools did not start.\n${stderrBuf}`);
+
+  const baseHttp = wsUrl.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*/, '');
+  const targets = await (await fetch(`${baseHttp}/json/list`)).json();
+  const pageTarget = targets.find((t) => t.type === 'page') || targets[0];
+  const ws = new WebSocket(pageTarget.webSocketDebuggerUrl);
+  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
+
+  const cdp = new CDPBrowser(ws);
+  try {
+    await cdp.send('Page.enable');
+    await cdp.send('Runtime.enable');
+    await cdp.send('Network.enable');
+
+    await cdp.setViewport(390, 664, true);
+    await cdp.send('Page.navigate', { url: targetUrl });
+    await cdp.waitFor(`window.__whistApp && document.getElementById('loading-overlay')?.classList.contains('fade-out')`, 'WASM boot');
+    await cdp.waitFor(`document.getElementById('welcome-modal').classList.contains('open')`, 'welcome modal');
+
+    // 1. Welcome modal zero-overflow check across 5 mobile sizes (EN & KO)
+    console.log('\n[Test 1] Welcome modal zero-overflow across 5 mobile viewports (EN & KO)...');
+    const viewports = [
+      [360, 600],
+      [375, 667],
+      [390, 664],
+      [390, 844],
+      [844, 390],
+    ];
+    for (const [w, h] of viewports) {
+      await cdp.setViewport(w, h, true);
+      for (const lang of ['en', 'ko']) {
+        await cdp.touchTap(`#welcome-modal .pill-toggle[data-set-lang="${lang}"]`);
+        await sleep(60);
+        const fit = await cdp.eval(`(() => {
+          const card = document.querySelector('#welcome-modal .modal-welcome');
+          const cards = [...document.querySelectorAll('#welcome-modal .mode-card')];
+          const allInView = cards.every(el => {
+            const r = el.getBoundingClientRect();
+            return r.top >= 0 && r.bottom <= window.innerHeight + 1 && r.left >= 0 && r.right <= window.innerWidth + 1;
+          });
+          return {
+            sh: card.scrollHeight, ch: card.clientHeight,
+            sw: card.scrollWidth, cw: card.clientWidth,
+            allInView,
+          };
+        })()`);
+        assert(fit.sh <= fit.ch + 2, `Welcome vertical overflow at ${w}x${h} (${lang}): scrollHeight=${fit.sh} > clientHeight=${fit.ch}`);
+        assert(fit.sw <= fit.cw + 2, `Welcome horizontal overflow at ${w}x${h} (${lang}): scrollWidth=${fit.sw} > clientWidth=${fit.cw}`);
+        assert(fit.allInView, `Welcome mode cards clipped at ${w}x${h} (${lang})`);
+        if (w === 390 && h === 664 && lang === 'en') {
+          await cdp.shot('whist-mobile-welcome-664');
+        }
+      }
+    }
+    await cdp.setViewport(390, 664, true);
+    await cdp.touchTap('#welcome-modal .pill-toggle[data-set-lang="en"]');
+    console.log('  ✓ All 10 Welcome viewport×language checks fit with zero overflow');
+
+    // 2. Real touch tap to start playing + Settings sticky footer & Reset Match test
+    console.log('\n[Test 2] Real touch tap: Play -> Settings -> Reset Match (zero scroll)...');
+    await cdp.touchTap('#btn-start-quick');
+    await cdp.waitFor(`!document.getElementById('welcome-modal').classList.contains('open')`, 'welcome closed');
+    await cdp.waitFor(`window.__whistApp.state?.phase === 'playing'`, 'hand dealt');
+
+    // Wait for Seat 0 turn, set non-default score/round/AI state to prove Reset Match genuinely resets everything
+    await cdp.waitFor(`window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy`, 'seat 0 turn');
+    await cdp.eval(`(() => {
+      const app = window.__whistApp;
+      app.state.roundNumber = 4;
+      app.state.match = { gameGoal: 5, points: [3, 2], games: [1, 0], rubbers: [1, 0] };
+      app.prefs.aiLevel = 72;
+      app.render();
+    })()`);
+
+    await cdp.touchTap('#btn-settings');
+    await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'settings open');
+    await sleep(220);
+    await cdp.shot('whist-mobile-settings-664');
+
+    // Verify ALL 3 footer action buttons are immediately visible inside viewport without scrolling
+    const footerCheck = await cdp.eval(`(() => {
+      return ['#btn-settings-tutorial', '#btn-settings-new-hand', '#btn-settings-reset'].map(sel => {
+        const el = document.querySelector(sel);
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return {
+          sel,
+          inView: r.top >= 0 && r.bottom <= window.innerHeight + 1 && r.left >= 0 && r.right <= window.innerWidth + 1,
+          hittable: !!hit && (hit === el || el.contains(hit)),
+        };
+      });
+    })()`);
+    for (const btn of footerCheck) {
+      assert(btn.inView && btn.hittable, `Settings button ${btn.sel} not immediately tappable without scrolling: ${JSON.stringify(btn)}`);
+    }
+
+    // Real finger tap on Reset Match!
+    await cdp.touchTap('#btn-settings-reset');
+    await cdp.waitFor(`!document.getElementById('settings-modal').classList.contains('open')`, 'settings closed after reset');
+    await cdp.waitFor(`window.__whistApp.state?.roundNumber === 1 && window.__whistApp.state?.hands[0].length === 13`, 'match reset dealt');
+
+    const postReset = await cdp.eval(`(() => {
+      const app = window.__whistApp;
+      const m = app.state.match;
+      const banner = document.getElementById('table-banner');
+      return {
+        round: app.state.roundNumber,
+        aiLevel: app.prefs.aiLevel,
+        matchZero: m.points[0] === 0 && m.points[1] === 0 && m.games[0] === 0 && m.games[1] === 0 && m.rubbers[0] === 0 && m.rubbers[1] === 0,
+        bannerVisible: !banner.classList.contains('hidden'),
+        bannerText: banner.textContent,
+      };
+    })()`);
+    assert(postReset.round === 1, `Expected round 1 after reset, got ${postReset.round}`);
+    assert(postReset.aiLevel === 50, `Expected AI level 50 after reset, got ${postReset.aiLevel}`);
+    assert(postReset.matchZero, `Match score not zeroed after reset`);
+    assert(postReset.bannerVisible && postReset.bannerText && !postReset.bannerText.includes('{'), `Expected reset confirmation banner, got: ${JSON.stringify(postReset)}`);
+
+    // Verify AI Coach still refreshes cleanly after Reset Match (no coachPending race lock)
+    await cdp.waitFor(`window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy`, 'seat 0 turn after reset');
+    await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'AI coach auto-pop after reset');
+    console.log(`  ✓ Reset Match worked via zero-scroll touch tap ("${postReset.bannerText}") & AI Coach refreshed`);
+
+    // 3. Touch tests for New Hand, Replay Tutorial, Brand Welcome Re-open, Guide, Tracker, BGM
+    console.log('\n[Test 3] Real touch taps: New Hand, Replay Tutorial, Brand Welcome, Guide, Tracker, BGM...');
+    await cdp.touchTap('#btn-settings');
+    await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'settings open 2');
+    await cdp.touchTap('#btn-settings-new-hand');
+    await cdp.waitFor(`!document.getElementById('settings-modal').classList.contains('open') && window.__whistApp.state?.hands[0].length === 13`, 'new hand dealt');
+
+    await cdp.touchTap('#btn-settings');
+    await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'settings open 3');
+    await cdp.touchTap('#btn-settings-tutorial');
+    await cdp.waitFor(`!document.getElementById('tutorial-banner').classList.contains('hidden')`, 'tutorial active');
+    await cdp.touchTap('#btn-tut-exit');
+    await cdp.waitFor(`document.getElementById('tutorial-banner').classList.contains('hidden')`, 'tutorial exited');
+
+    // Brand button re-opens Welcome screen
+    await cdp.touchTap('#btn-brand');
+    await cdp.waitFor(`document.getElementById('welcome-modal').classList.contains('open')`, 'welcome reopened via brand tap');
+    await cdp.touchTap('#btn-start-quick');
+    await cdp.waitFor(`!document.getElementById('welcome-modal').classList.contains('open')`, 'resumed play');
+
+    // Guide & Tracker & BGM via touch
+    await cdp.touchTap('#btn-guide');
+    await cdp.waitFor(`document.getElementById('guide-modal').classList.contains('open')`, 'guide open');
+    const guideNoHScroll = await cdp.eval(`(() => { const c = document.querySelector('#guide-modal .modal-guide'); return c.scrollWidth <= c.clientWidth + 2; })()`);
+    assert(guideNoHScroll, 'Guide modal overflows horizontally on mobile');
+    await cdp.touchTap('#btn-guide-close');
+    await cdp.waitFor(`!document.getElementById('guide-modal').classList.contains('open')`, 'guide closed');
+
+    await cdp.touchTap('#btn-tracker');
+    await cdp.waitFor(`!document.getElementById('tracker-drawer').classList.contains('hidden')`, 'tracker open');
+    await cdp.touchTap('#btn-tracker');
+    await cdp.waitFor(`document.getElementById('tracker-drawer').classList.contains('hidden')`, 'tracker closed');
+
+    const bgmBefore = await cdp.eval(`window.__whistApp.prefs.bgmOn`);
+    await cdp.touchTap('#btn-bgm');
+    const bgmAfter = await cdp.eval(`window.__whistApp.prefs.bgmOn`);
+    assert(bgmAfter === !bgmBefore, 'BGM toggle failed on touch tap');
+    console.log('  ✓ New Hand, Replay Tutorial, Brand Welcome, Guide, Tracker, and BGM all work via touch');
+
+    // 4. Active 4-card trick zero-overlap layout audit!
+    console.log('\n[Test 4] Active 4-card trick layout audit (zero overlap between played cards, seats, coach, hand)...');
+    await cdp.eval(`window.__whistApp.prefs.speed = 'normal'; window.__whistApp.savePrefs();`);
+    await cdp.waitFor(`window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy`, 'seat 0 ready to play');
+    await assertNoGameplayOverlap(cdp, 'Whist pre-play 390x664');
+
+    // Tap a legal card via real touch!
+    await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
+
+    // Wait until all 4 cards are simultaneously visible on the table (during trickFreeze)
+    await cdp.waitFor(`document.querySelectorAll('#trick-slots .trick-slot .playing-card').length === 4`, '4 cards on table');
+    const trickAudit = await assertNoGameplayOverlap(cdp, 'Whist 4-card active trick 390x664');
+    await cdp.shot('whist-mobile-active-trick-664');
+    console.log(`  ✓ Verified 4-card active trick on 390x664: ${trickAudit.slotsCount} played cards, ${trickAudit.seatsCount} AI seats, ZERO overlaps!`);
+
+    // Wait for trick sweep to finish and play at 375x667 too
+    await cdp.waitFor(`window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy && !window.__whistApp.trickFreeze`, 'next turn');
+    await cdp.setViewport(375, 667, true);
+    await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
+    await cdp.waitFor(`document.querySelectorAll('#trick-slots .trick-slot .playing-card').length === 4`, '4 cards on 375x667');
+    await assertNoGameplayOverlap(cdp, 'Whist 4-card active trick 375x667');
+    console.log('  ✓ Verified 4-card active trick on 375x667 (iPhone SE): ZERO overlaps!');
+
+    // 5. Mobile mid-hand reload persistence
+    console.log('\n[Test 5] Mobile mid-hand reload persistence...');
+    await cdp.setViewport(390, 664, true);
+    await cdp.waitFor(`!window.__whistApp.botBusy && !window.__whistApp.trickFreeze && window.__whistApp.state?.hands[0].length <= 11`, 'after 2 tricks');
+    const beforeReload = await cdp.eval(`({ trick: window.__whistApp.state.trickNumber, handLen: window.__whistApp.state.hands[0].length })`);
+    await cdp.send('Page.reload');
+    await cdp.waitFor(`window.__whistApp && document.getElementById('loading-overlay')?.classList.contains('fade-out')`, 'reload boot');
+    await sleep(300);
+    const afterReload = await cdp.eval(`({
+      welcomeOpen: document.getElementById('welcome-modal').classList.contains('open'),
+      trick: window.__whistApp.state?.trickNumber,
+      handLen: window.__whistApp.state?.hands?.[0]?.length,
+    })`);
+    assert(!afterReload.welcomeOpen, 'Welcome modal should stay closed on mid-hand mobile reload');
+    assert(afterReload.handLen === beforeReload.handLen, `Hand length mismatch after reload: ${afterReload.handLen} vs ${beforeReload.handLen}`);
+    await assertNoGameplayOverlap(cdp, 'Whist post-reload 390x664');
+    console.log(`  ✓ Mid-hand mobile reload preserved Trick ${afterReload.trick} (${afterReload.handLen} cards in hand)`);
+
+    // 6. Desktop 1440x900 compass preservation check
+    console.log('\n[Test 6] Desktop 1440x900 compass layout preservation check...');
+    await cdp.setViewport(1440, 900, false);
+    const desktopCheck = await cdp.eval(`(() => {
+      const s1 = document.getElementById('seat-1').getBoundingClientRect();
+      const s2 = document.getElementById('seat-2').getBoundingClientRect();
+      const s3 = document.getElementById('seat-3').getBoundingClientRect();
+      return {
+        s1LeftOfS2: s1.left < s2.left,
+        s3RightOfS2: s3.right > s2.right,
+        s2AboveS1: s2.top < s1.top,
+      };
+    })()`);
+    assert(desktopCheck.s1LeftOfS2 && desktopCheck.s3RightOfS2 && desktopCheck.s2AboveS1, `Desktop compass broken: ${JSON.stringify(desktopCheck)}`);
+    await cdp.shot('whist-desktop-sanity-1440');
+    console.log('  ✓ Desktop 1440x900 compass layout preserved 100% intact');
+
+    assert(cdp.pageExceptions.length === 0, `Uncaught exceptions: ${cdp.pageExceptions.join('; ')}`);
+    assert(cdp.consoleErrors.length === 0, `Console errors: ${cdp.consoleErrors.join('; ')}`);
+    assert(cdp.failedRequests.length === 0, `Failed requests: ${cdp.failedRequests.join('; ')}`);
+    console.log('\n✅ ALL WHIST MOBILE TOUCH E2E TESTS PASSED!');
+  } finally {
+    try { ws.close(); } catch {}
+    try { chrome.kill('SIGKILL'); } catch {}
+    try { if (staticServer) staticServer.close(); } catch {}
+    try { fs.rmSync(userDataDir, { recursive: true, force: true }); } catch {}
+  }
+}
+
+runSuite()
+  .then(() => process.exit(0))
+  .catch((err) => {
+    console.error('\n❌ WHIST MOBILE E2E TEST FAILED:\n', err);
+    process.exit(1);
+  });

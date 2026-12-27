@@ -93,6 +93,7 @@ export const STRINGS = {
     // Banners & Hints
     bannerTurnUp: '{dealer} turned up {card}. {suit} is Trump!',
     bannerResumed: 'Resumed Hand {round} · Trick {trick}',
+    bannerReset: 'Match reset. Fresh Hand 1 dealt!',
     bannerRuff: '{name} ruffs with {card}!',
     bannerTrickWon: '{name} won Trick {n}',
     bannerGameWonUs: 'You and Mina won the Game!',
@@ -257,6 +258,7 @@ export const STRINGS = {
     // Banners & Hints
     bannerTurnUp: '{dealer}의 공개 카드 {card}. {suit}가 트럼프입니다!',
     bannerResumed: '{round}핸드 · {trick}트릭 이어서 진행',
+    bannerReset: '매치가 초기화되었습니다. 새 1핸드를 시작합니다.',
     bannerRuff: '{name}, {card}로 간!',
     bannerTrickWon: '{name}, {n}트릭 승리',
     bannerGameWonUs: '우리 팀이 게임에서 승리했습니다!',

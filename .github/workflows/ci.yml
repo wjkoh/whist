@@ -44,6 +44,8 @@ jobs:
           fi
       - name: Run Headless Chrome Human-Play E2E Suite
         run: node ./e2e/play_e2e.mjs
+      - name: Run Mobile Touch & Responsive Layout E2E Suite
+        run: node ./e2e/mobile_e2e.mjs
 
   nix-verify:
     name: Nix Flake & vendorHash Drift Check

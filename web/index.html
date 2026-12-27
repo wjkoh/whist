@@ -6,7 +6,7 @@
   <title>Whist (휘스트) | Classic 4-Player Partnership Card Game</title>
   <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
-  <link rel="stylesheet" href="./css/style.css?v=20261227c" />
+  <link rel="stylesheet" href="./css/style.css?v=20261227d" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -146,9 +146,11 @@
 
       <main class="table-stage" id="table-stage">
         <!-- 3 AI Seats: West (1), North Partner (2), East (3) -->
-        <section class="seat seat-1" id="seat-1" data-seat="1"></section>
-        <section class="seat seat-2" id="seat-2" data-seat="2"></section>
-        <section class="seat seat-3" id="seat-3" data-seat="3"></section>
+        <div class="seats-layer">
+          <section class="seat seat-1" id="seat-1" data-seat="1"></section>
+          <section class="seat seat-2" id="seat-2" data-seat="2"></section>
+          <section class="seat seat-3" id="seat-3" data-seat="3"></section>
+        </div>
 
         <div id="table-banner" class="table-banner hidden"></div>
         <div id="impact-layer" class="impact-layer" aria-hidden="true"></div>
@@ -369,6 +371,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261227c"></script>
+  <script type="module" src="./js/app.js?v=20261227d"></script>
 </body>
 </html>
