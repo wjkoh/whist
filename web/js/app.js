@@ -1,8 +1,8 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
 import { TableGL } from './webgl/table-gl.js';
-import { sound } from './audio/sound.js?v=20261227e';
-import { bgm } from './audio/bgm.js?v=20261227e';
+import { sound } from './audio/sound.js?v=20261227f';
+import { bgm } from './audio/bgm.js?v=20261227f';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
@@ -11,7 +11,7 @@ import {
   createCardElement,
 } from './ui/cards-svg.js';
 import { GuideController, renderCardTracker } from './ui/guide.js';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227f';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -97,6 +97,7 @@ class WhistApp {
     this.freezeDisplayState = null;
     this.runToken = 0;
     this.coachHighlightCard = -1;
+    this.armedCard = null;
     this.coachTurnKey = '';
     this.coachPending = false;
     this.coachRequestId = 0;
@@ -135,6 +136,7 @@ class WhistApp {
       fourColor: false,
       showBadges: true,
       showHints: true,
+      twoTapPlay: 'auto',
       crtOn: false,
       bgmOn: true,
       soundOn: true,
@@ -401,6 +403,27 @@ class WhistApp {
       this.savePrefs();
       this.render();
     });
+    document.getElementById('chk-two-tap').addEventListener('change', (e) => {
+      this.prefs.twoTapPlay = e.target.checked;
+      this.armedCard = null;
+      this.savePrefs();
+      this.render();
+    });
+    document.getElementById('btn-confirm-play').addEventListener('click', () => {
+      if (this.armedCard !== null) this.handleHumanCardClick(this.armedCard);
+    });
+    document.getElementById('btn-cancel-play').addEventListener('click', () => {
+      this.armedCard = null;
+      this.renderPlayerHand();
+      this.renderHintStrip();
+    });
+    document.getElementById('table-stage').addEventListener('click', (e) => {
+      if (this.armedCard !== null && e.target.id === 'table-stage') {
+        this.armedCard = null;
+        this.renderPlayerHand();
+        this.renderHintStrip();
+      }
+    });
     document.getElementById('chk-crt').addEventListener('change', (e) => {
       this.prefs.crtOn = e.target.checked;
       this.tableGL.setCrt(this.prefs.crtOn);
@@ -557,6 +580,7 @@ class WhistApp {
     document.getElementById('s-badges-lbl').textContent = t(L, 'settingBadges');
     document.getElementById('s-coach-lbl').textContent = t(L, 'settingCoach');
     document.getElementById('s-hints-lbl').textContent = t(L, 'settingHintStrip');
+    document.getElementById('s-two-tap-lbl').textContent = t(L, 'settingTwoTap');
     document.getElementById('s-crt-lbl').textContent = t(L, 'settingCrt');
     document.getElementById('s-bgm-lbl').textContent = t(L, 'settingBgm');
     document.getElementById('s-sound-lbl').textContent = t(L, 'settingSound');
@@ -584,6 +608,7 @@ class WhistApp {
     document.getElementById('chk-badges').checked = this.prefs.showBadges;
     document.getElementById('chk-coach').checked = !!this.prefs.coachOn;
     document.getElementById('chk-hints').checked = this.prefs.showHints;
+    document.getElementById('chk-two-tap').checked = this.isTwoTapActive();
 
     const coachBtn = document.getElementById('btn-coach');
     const coachPill = document.getElementById('coach-state-pill');
@@ -660,6 +685,7 @@ class WhistApp {
   hideCoach() {
     document.getElementById('coach-popover').classList.add('hidden');
     this.coachHighlightCard = -1;
+    this.armedCard = null;
     this.coachTurnKey = '';
     if (this.state) this.renderPlayerHand();
   }
@@ -758,9 +784,19 @@ class WhistApp {
     this.render();
   }
 
+  isTwoTapActive() {
+    if (this.prefs.twoTapPlay === true) return true;
+    if (this.prefs.twoTapPlay === false) return false;
+    return (
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 640)
+    );
+  }
+
   ingestResponse(resp) {
     this.state = resp.state;
     this.legal = resp.legal || { legalCards: [], reasons: {} };
+    this.armedCard = null;
     this.saveSession();
   }
 
@@ -770,11 +806,23 @@ class WhistApp {
     if (this.state.phase !== 'playing' || this.state.currentPlayer !== 0) return;
 
     if (!this.legal.legalCards.includes(card)) {
+      this.armedCard = null;
       const reasonCode = this.legal.reasons[card];
       if (reasonCode) {
         this.showBanner(t(this.prefs.lang, `reason_${reasonCode}`), 'crimson', 1800);
       }
       return;
+    }
+
+    if (this.isTwoTapActive()) {
+      if (this.armedCard !== card) {
+        this.armedCard = card;
+        sound.cardHover();
+        this.renderPlayerHand();
+        this.renderHintStrip();
+        return;
+      }
+      this.armedCard = null;
     }
 
     this.executePlayCard(0, card);
@@ -1516,6 +1564,11 @@ class WhistApp {
         illegalTooltip,
       });
 
+      if (myTurn && card === this.armedCard) {
+        el.classList.add('card-armed');
+        el.setAttribute('aria-pressed', 'true');
+      }
+
       const mid = (hand.length - 1) / 2;
       const offset = idx - mid;
       const arcDrop = Math.min(20, offset * offset * 0.52);
@@ -1534,14 +1587,33 @@ class WhistApp {
 
   renderHintStrip() {
     const strip = document.getElementById('hint-strip');
-    if (!this.prefs.showHints || !this.state) {
+    const textEl = document.getElementById('hint-strip-text');
+    const confirmBar = document.getElementById('play-confirm-bar');
+    const s = this.state;
+    const L = this.prefs.lang;
+
+    const myTurn = s && s.phase === 'playing' && s.currentPlayer === 0 && !this.botBusy && !this.trickFreeze;
+    if (myTurn && this.armedCard !== null && this.legal.legalCards.includes(this.armedCard)) {
+      strip.classList.remove('hidden');
+      strip.classList.add('is-confirming');
+      textEl.classList.add('hidden');
+      confirmBar.classList.remove('hidden');
+      document.getElementById('btn-confirm-play').textContent = t(L, 'btnPlayConfirm', {
+        card: formatCardText(this.armedCard, L),
+      });
+      return;
+    }
+
+    strip.classList.remove('is-confirming');
+    confirmBar.classList.add('hidden');
+    textEl.classList.remove('hidden');
+
+    if (!this.prefs.showHints || !s) {
       strip.classList.add('hidden');
       return;
     }
     strip.classList.remove('hidden');
 
-    const s = this.state;
-    const L = this.prefs.lang;
     let msg = '';
 
     if (this.trickFreeze) {

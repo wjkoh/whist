@@ -3,7 +3,7 @@
 //   1. Erik Satie — Gymnopédie No. 1 (1888)
 //   2. Frédéric Chopin — Waltz in A Minor, B.150 (1847)
 
-import { sound } from './sound.js?v=20261227e';
+import { sound } from './sound.js?v=20261227f';
 
 const NOTE_FREQ = {};
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];

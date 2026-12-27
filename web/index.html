@@ -6,7 +6,7 @@
   <title>Whist (휘스트) | Classic 4-Player Partnership Card Game</title>
   <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
-  <link rel="stylesheet" href="./css/style.css?v=20261227e" />
+  <link rel="stylesheet" href="./css/style.css?v=20261227f" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -183,6 +183,10 @@
       <footer class="player-dock" id="player-dock">
         <div id="hint-strip" class="hint-strip">
           <span id="hint-strip-text"></span>
+          <div id="play-confirm-bar" class="play-confirm-bar hidden">
+            <button type="button" id="btn-confirm-play" class="btn btn-gold btn-sm">Play Card</button>
+            <button type="button" id="btn-cancel-play" class="btn btn-ghost btn-sm" aria-label="Cancel">×</button>
+          </div>
         </div>
 
         <div class="player-area">
@@ -345,6 +349,10 @@
           <input type="checkbox" id="chk-hints" checked />
         </label>
         <label class="setting-toggle">
+          <span id="s-two-tap-lbl">Two-Tap Card Confirm</span>
+          <input type="checkbox" id="chk-two-tap" />
+        </label>
+        <label class="setting-toggle">
           <span id="s-crt-lbl">CRT Scanlines</span>
           <input type="checkbox" id="chk-crt" />
         </label>
@@ -371,6 +379,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261227e"></script>
+  <script type="module" src="./js/app.js?v=20261227f"></script>
 </body>
 </html>

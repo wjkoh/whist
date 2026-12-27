@@ -507,22 +507,36 @@ async function runSuite() {
     await cdp.waitFor(`window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy`, 'seat 0 ready to play');
     await assertNoGameplayOverlap(cdp, 'Whist pre-play 390x664');
 
-    // Tap a legal card via real touch!
+    // Two-Tap Mobile Confirmation check: Tap 1 selects card without playing; Tap 2 submits!
+    const handBeforeTap1 = await cdp.eval(`window.__whistApp.state.hands[0].length`);
     await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
+    const armedCheck = await cdp.eval(`({
+      handLen: window.__whistApp.state.hands[0].length,
+      armed: window.__whistApp.armedCard,
+      confirmVisible: !document.getElementById('play-confirm-bar').classList.contains('hidden'),
+      hasArmedClass: !!document.querySelector('#player-hand .playing-card.card-armed'),
+    })`);
+    assert(armedCheck.handLen === handBeforeTap1, 'Tap 1 on mobile must NOT immediately play card');
+    assert(armedCheck.armed !== null && armedCheck.confirmVisible && armedCheck.hasArmedClass, `Tap 1 should arm card & show confirm bar: ${JSON.stringify(armedCheck)}`);
+    await cdp.shot('whist-mobile-armed-664');
+    // Tap 2 on the armed card submits it!
+    await cdp.touchTap('#player-hand .playing-card.card-armed');
 
     // Wait until all 4 cards are simultaneously visible on the table (during trickFreeze)
     await cdp.waitFor(`document.querySelectorAll('#trick-slots .trick-slot .playing-card').length === 4`, '4 cards on table');
     const trickAudit = await assertNoGameplayOverlap(cdp, 'Whist 4-card active trick 390x664');
     await cdp.shot('whist-mobile-active-trick-664');
-    console.log(`  ✓ Verified 4-card active trick on 390x664: ${trickAudit.slotsCount} played cards, ${trickAudit.seatsCount} AI seats, ZERO overlaps!`);
+    console.log(`  ✓ Verified two-tap confirm + 4-card active trick on 390x664: ${trickAudit.slotsCount} played cards, ${trickAudit.seatsCount} AI seats, ZERO overlaps!`);
 
-    // Wait for trick sweep to finish and play at 375x667 too
+    // Wait for trick sweep to finish and test Play-button confirmation at 375x667 too
     await cdp.waitFor(`window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy && !window.__whistApp.trickFreeze`, 'next turn');
     await cdp.setViewport(375, 667, true);
     await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
+    await cdp.waitFor(`!document.getElementById('play-confirm-bar').classList.contains('hidden')`, 'confirm bar on 375x667');
+    await cdp.touchTap('#btn-confirm-play');
     await cdp.waitFor(`document.querySelectorAll('#trick-slots .trick-slot .playing-card').length === 4`, '4 cards on 375x667');
     await assertNoGameplayOverlap(cdp, 'Whist 4-card active trick 375x667');
-    console.log('  ✓ Verified 4-card active trick on 375x667 (iPhone SE): ZERO overlaps!');
+    console.log('  ✓ Verified Play-button confirm + 4-card active trick on 375x667 (iPhone SE): ZERO overlaps!');
 
     // 5. Mobile mid-hand reload persistence
     console.log('\n[Test 5] Mobile mid-hand reload persistence...');

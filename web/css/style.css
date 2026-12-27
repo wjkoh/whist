@@ -921,6 +921,31 @@ body {
   max-width: min(880px, 94vw);
 }
 
+.hint-strip.is-confirming {
+  padding: 4px 8px;
+  border-color: var(--amber-bright);
+  background: #232a3c;
+}
+.play-confirm-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.play-confirm-bar .btn-sm {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.player-hand .playing-card.card-armed {
+  animation: none;
+  transform: translateY(-16px) rotate(0deg) scale(1.06);
+  outline: 4px solid var(--amber-bright);
+  box-shadow: 0 6px 0 var(--amber-lip), 0 10px 0 var(--card-ink);
+  z-index: 46 !important;
+}
+
 .player-area {
   width: 100%;
   max-width: 1260px;
@@ -1551,6 +1576,12 @@ body {
     animation: none;
     border-width: 2px;
     box-shadow: inset 1px 1px 0 #ffffff, inset -1px -1px 0 #dfd6c0, 0 3px 0 var(--card-edge), 0 5px 0 var(--card-ink);
+  }
+  .player-hand .playing-card.card-armed {
+    transform: translateY(-5px);
+    outline: 3px solid var(--amber-bright);
+    box-shadow: 0 3px 0 var(--amber-lip), 0 5px 0 var(--card-ink);
+    z-index: 46 !important;
   }
   .player-hand .playing-card.card-coach {
     transform: translateY(-3px);
