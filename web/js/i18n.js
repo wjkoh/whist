@@ -21,6 +21,7 @@ export const STRINGS = {
     loadingWasm: 'Starting Go WebAssembly AI engine…',
     titleBrand: 'Home',
     titleLang: 'Switch language',
+    titleBgm: 'Toggle music',
     titleSound: 'Toggle sound',
     titleSettings: 'Settings',
     guideModalTitle: 'Whist Visual Guide',
@@ -91,6 +92,7 @@ export const STRINGS = {
 
     // Banners & Hints
     bannerTurnUp: '{dealer} turned up {card}. {suit} is Trump!',
+    bannerResumed: 'Resumed Hand {round} · Trick {trick}',
     bannerRuff: '{name} ruffs with {card}!',
     bannerTrickWon: '{name} won Trick {n}',
     bannerGameWonUs: 'You and Mina won the Game!',
@@ -135,7 +137,9 @@ export const STRINGS = {
     coachOn: 'ON',
     coachOff: 'OFF',
     settingCrt: 'CRT Scanlines',
+    settingBgm: 'Background Music (Public Domain)',
     settingSound: 'Sound Effects',
+    musicCredit: 'Music: Erik Satie & Frédéric Chopin (Public Domain)',
     speedRelaxed: 'Relaxed',
     speedNormal: 'Normal',
     speedBrisk: 'Brisk',
@@ -181,6 +185,7 @@ export const STRINGS = {
     loadingWasm: 'Go WebAssembly AI 엔진을 시작하는 중…',
     titleBrand: '홈으로',
     titleLang: '언어 전환',
+    titleBgm: '배경음악 켜기 또는 끄기',
     titleSound: '효과음 켜기 또는 끄기',
     titleSettings: '설정',
     guideModalTitle: '휘스트 규칙 가이드',
@@ -251,6 +256,7 @@ export const STRINGS = {
 
     // Banners & Hints
     bannerTurnUp: '{dealer}의 공개 카드 {card}. {suit}가 트럼프입니다!',
+    bannerResumed: '{round}핸드 · {trick}트릭 이어서 진행',
     bannerRuff: '{name}, {card}로 간!',
     bannerTrickWon: '{name}, {n}트릭 승리',
     bannerGameWonUs: '우리 팀이 게임에서 승리했습니다!',
@@ -295,7 +301,9 @@ export const STRINGS = {
     coachOn: 'ON',
     coachOff: 'OFF',
     settingCrt: 'CRT 주사선 효과',
+    settingBgm: '배경음악 (퍼블릭 도메인)',
     settingSound: '효과음',
+    musicCredit: '배경음악: 에릭 사티 · 프레데리크 쇼팽 (퍼블릭 도메인)',
     speedRelaxed: '느리게',
     speedNormal: '보통',
     speedBrisk: '빠르게',

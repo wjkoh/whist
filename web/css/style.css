@@ -422,7 +422,7 @@ body {
 
 /* Action Keys */
 .hud-actions { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
-.hud-util-row { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; margin-top: 2px; }
+.hud-util-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 5px; margin-top: 2px; }
 
 .hud-btn {
   display: inline-flex;
@@ -468,7 +468,8 @@ body {
 .hud-btn-amber { background: var(--amber); color: #171204; text-shadow: none; box-shadow: inset 2px 2px 0 #ffe49c, inset -2px -2px 0 var(--amber-lip), 0 4px 0 var(--ink-outline); }
 .hud-btn-slate { background: #3b4459; box-shadow: inset 2px 2px 0 #5b6885, inset -2px -2px 0 #1e2330, 0 4px 0 var(--ink-outline); height: 42px; font-size: 13.5px; }
 .hud-btn-lang { white-space: nowrap; }
-.hud-btn-icon { width: 44px; padding: 0; }
+.hud-btn-icon { width: 40px; padding: 0; }
+.hud-btn-icon.is-muted { opacity: 0.62; color: var(--ink-muted); }
 .hud-btn.active { outline: 3px solid var(--amber-bright); outline-offset: 1px; }
 
 /* ==================== RIGHT PLAYFIELD COLUMN ==================== */
@@ -821,7 +822,18 @@ body {
   z-index: 12;
 }
 
-.trick-slots { position: relative; width: 100%; height: 100%; pointer-events: none; }
+.trick-slots {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  transition: transform 0.24s cubic-bezier(0.32, 0, 0.67, 0), opacity 0.22s ease;
+}
+.trick-slots.is-sweeping { opacity: 0; }
+.trick-slots.sweep-to-0 { transform: translate(0, 120px) scale(0.45); }
+.trick-slots.sweep-to-1 { transform: translate(-180px, 0) scale(0.45); }
+.trick-slots.sweep-to-2 { transform: translate(0, -130px) scale(0.45); }
+.trick-slots.sweep-to-3 { transform: translate(180px, 0) scale(0.45); }
 
 .trick-slot {
   position: absolute;

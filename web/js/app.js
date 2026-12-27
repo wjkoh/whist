@@ -2,6 +2,7 @@
 
 import { TableGL } from './webgl/table-gl.js';
 import { sound } from './audio/sound.js';
+import { bgm } from './audio/bgm.js';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
@@ -13,6 +14,7 @@ import { GuideController, renderCardTracker } from './ui/guide.js';
 import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js';
 
 const STORAGE_KEY = 'whist_prefs_v1';
+const SESSION_KEY = 'whist_session_v1';
 const SEAT_AVATARS = [
   null,
   './assets/avatar-junho-px.png',   // Seat 1: West (Opponent)
@@ -92,6 +94,7 @@ class WhistApp {
     this.tutorialMode = false;
     this.botBusy = false;
     this.trickFreeze = null;
+    this.freezeDisplayState = null;
     this.runToken = 0;
     this.coachHighlightCard = -1;
     this.coachTurnKey = '';
@@ -132,6 +135,7 @@ class WhistApp {
       showBadges: true,
       showHints: true,
       crtOn: false,
+      bgmOn: true,
       soundOn: true,
       speed: 'normal',
       hasVisited: false,
@@ -163,6 +167,46 @@ class WhistApp {
     } catch {}
   }
 
+  saveSession() {
+    if (!this.state) return;
+    try {
+      localStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({
+          v: 1,
+          state: this.state,
+          tutorialMode: !!this.tutorialMode,
+          lastAiAdaptation: this.lastAiAdaptation,
+          savedAt: Date.now(),
+        })
+      );
+    } catch {}
+  }
+
+  loadSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed?.v !== 1 || !parsed.state || !Array.isArray(parsed.state.hands) || parsed.state.hands.length !== 4) {
+        return null;
+      }
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  clearSession() {
+    try {
+      localStorage.removeItem(SESSION_KEY);
+    } catch {}
+  }
+
+  getDisplayState() {
+    return this.freezeDisplayState || this.state;
+  }
+
   renderWelcomeCardArt() {
     const slot = document.getElementById('welcome-front-card');
     if (!slot) return;
@@ -185,11 +229,39 @@ class WhistApp {
 
       if (!this.prefs.hasVisited) {
         this.openModal('welcome-modal');
+        await this.startNewRound({ silent: true, pauseBots: true });
+        return;
       }
-      await this.startNewRound({ silent: true, pauseBots: !this.prefs.hasVisited });
-      if (this.prefs.hasVisited) {
-        this.advanceBotsIfNeeded();
+
+      // Restore exact in-progress hand (or round-end summary) after page reload / close & reopen
+      const saved = this.loadSession();
+      if (saved) {
+        try {
+          const resp = await this.engine.call({ op: 'analyzeHuman', state: saved.state });
+          this.tutorialMode = !!saved.tutorialMode;
+          this.lastAiAdaptation = saved.lastAiAdaptation || null;
+          this.ingestResponse(resp);
+          this.tableGL.setMood(this.state.phase === 'round_end' && this.state.result?.winningTeam === 0 ? 'victory' : 'playing');
+          this.render();
+          if (this.state.phase === 'round_end') {
+            this.renderResultModal();
+            this.openModal('result-modal');
+          } else {
+            this.showBanner(
+              t(this.prefs.lang, 'bannerResumed', { round: this.state.roundNumber, trick: this.state.trickNumber }),
+              'jade',
+              2200
+            );
+            this.advanceBotsIfNeeded();
+            this.maybeAutoCoach();
+          }
+          return;
+        } catch {
+          this.clearSession();
+        }
       }
+
+      await this.startNewRound({ silent: true, pauseBots: false });
     } catch (err) {
       document.getElementById('loading-text').textContent = `Engine error: ${err.message}`;
     }
@@ -200,6 +272,13 @@ class WhistApp {
     window.addEventListener('pointermove', (e) => {
       this.tableGL.setPointer(e.clientX / Math.max(window.innerWidth, 1), e.clientY / Math.max(window.innerHeight, 1));
     });
+
+    // Unlock Web Audio Public Domain BGM smoothly on first user interaction
+    const unlockAudio = () => {
+      if (this.prefs.bgmOn) bgm.unlock();
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
 
     document.getElementById('btn-brand').addEventListener('click', () => this.openModal('welcome-modal'));
     document.getElementById('btn-guide').addEventListener('click', () => this.guide.open('basics'));
@@ -213,6 +292,13 @@ class WhistApp {
     });
     document.getElementById('btn-lang').addEventListener('click', () => {
       this.setLanguage(this.prefs.lang === 'en' ? 'ko' : 'en');
+    });
+    document.getElementById('btn-bgm').addEventListener('click', () => {
+      this.prefs.bgmOn = !this.prefs.bgmOn;
+      bgm.setEnabled(this.prefs.bgmOn);
+      if (this.prefs.bgmOn) bgm.unlock();
+      this.savePrefs();
+      this.applyPrefsToUI();
     });
     document.getElementById('btn-mute').addEventListener('click', () => {
       this.prefs.soundOn = !this.prefs.soundOn;
@@ -312,6 +398,13 @@ class WhistApp {
       this.tableGL.setCrt(this.prefs.crtOn);
       this.savePrefs();
     });
+    document.getElementById('chk-bgm').addEventListener('change', (e) => {
+      this.prefs.bgmOn = e.target.checked;
+      bgm.setEnabled(this.prefs.bgmOn);
+      if (this.prefs.bgmOn) bgm.unlock();
+      this.savePrefs();
+      this.applyPrefsToUI();
+    });
     document.getElementById('chk-sound').addEventListener('change', (e) => {
       this.prefs.soundOn = e.target.checked;
       sound.setMuted(!this.prefs.soundOn);
@@ -335,6 +428,7 @@ class WhistApp {
       this.prefs.match.games = [0, 0];
       this.prefs.match.rubbers = [0, 0];
       this.lastAiAdaptation = null;
+      this.clearSession();
       this.savePrefs();
       this.closeModal('settings-modal');
       this.tutorialMode = false;
@@ -382,6 +476,7 @@ class WhistApp {
   applyPrefsToUI() {
     const L = this.prefs.lang;
     sound.setMuted(!this.prefs.soundOn);
+    bgm.setEnabled(!!this.prefs.bgmOn);
     this.tableGL.setCrt(!!this.prefs.crtOn);
 
     document.getElementById('loading-text').textContent = t(L, 'loadingWasm');
@@ -395,8 +490,17 @@ class WhistApp {
 
     const icoSoundOn = `<svg class="px-svg" viewBox="0 0 14 14" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="5" width="3" height="4" fill="currentColor"/><rect x="4" y="4" width="1" height="6" fill="currentColor"/><rect x="5" y="3" width="1" height="8" fill="currentColor"/><rect x="6" y="2" width="2" height="10" fill="currentColor"/><rect x="9" y="5" width="1" height="4" fill="currentColor"/><rect x="11" y="3" width="1" height="2" fill="currentColor"/><rect x="12" y="5" width="1" height="4" fill="currentColor"/><rect x="11" y="9" width="1" height="2" fill="currentColor"/></svg>`;
     const icoSoundOff = `<svg class="px-svg" viewBox="0 0 14 14" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="5" width="3" height="4" fill="currentColor"/><rect x="4" y="4" width="1" height="6" fill="currentColor"/><rect x="5" y="3" width="1" height="8" fill="currentColor"/><rect x="6" y="2" width="2" height="10" fill="currentColor"/><rect x="9" y="5" width="1" height="1" fill="#fe5f55"/><rect x="10" y="6" width="1" height="2" fill="#fe5f55"/><rect x="11" y="5" width="1" height="1" fill="#fe5f55"/><rect x="9" y="8" width="1" height="1" fill="#fe5f55"/><rect x="11" y="8" width="1" height="1" fill="#fe5f55"/></svg>`;
+    const icoBgmOn = `<svg class="px-svg" viewBox="0 0 14 14" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true"><rect x="5" y="2" width="7" height="2" fill="currentColor"/><rect x="5" y="4" width="2" height="7" fill="currentColor"/><rect x="10" y="4" width="2" height="6" fill="currentColor"/><rect x="2" y="9" width="4" height="3" fill="currentColor"/><rect x="8" y="8" width="4" height="3" fill="currentColor"/></svg>`;
+    const icoBgmOff = `<svg class="px-svg" viewBox="0 0 14 14" width="18" height="18" shape-rendering="crispEdges" aria-hidden="true"><rect x="5" y="2" width="7" height="2" fill="currentColor"/><rect x="5" y="4" width="2" height="7" fill="currentColor"/><rect x="10" y="4" width="2" height="6" fill="currentColor"/><rect x="2" y="9" width="4" height="3" fill="currentColor"/><rect x="8" y="8" width="4" height="3" fill="currentColor"/><rect x="2" y="2" width="2" height="2" fill="#fe5f55"/><rect x="4" y="4" width="2" height="2" fill="#fe5f55"/><rect x="6" y="6" width="2" height="2" fill="#fe5f55"/><rect x="8" y="8" width="2" height="2" fill="#fe5f55"/><rect x="10" y="10" width="2" height="2" fill="#fe5f55"/></svg>`;
+    const bgmBtn = document.getElementById('btn-bgm');
+    bgmBtn.innerHTML = this.prefs.bgmOn ? icoBgmOn : icoBgmOff;
+    bgmBtn.classList.toggle('is-muted', !this.prefs.bgmOn);
+    bgmBtn.title = t(L, 'titleBgm');
+    bgmBtn.setAttribute('aria-label', t(L, 'titleBgm'));
+
     const muteBtn = document.getElementById('btn-mute');
     muteBtn.innerHTML = this.prefs.soundOn ? icoSoundOn : icoSoundOff;
+    muteBtn.classList.toggle('is-muted', !this.prefs.soundOn);
     muteBtn.title = t(L, 'titleSound');
     muteBtn.setAttribute('aria-label', t(L, 'titleSound'));
     const settingsBtn = document.getElementById('btn-settings');
@@ -440,7 +544,9 @@ class WhistApp {
     document.getElementById('s-coach-lbl').textContent = t(L, 'settingCoach');
     document.getElementById('s-hints-lbl').textContent = t(L, 'settingHintStrip');
     document.getElementById('s-crt-lbl').textContent = t(L, 'settingCrt');
+    document.getElementById('s-bgm-lbl').textContent = t(L, 'settingBgm');
     document.getElementById('s-sound-lbl').textContent = t(L, 'settingSound');
+    document.getElementById('s-music-credit').textContent = t(L, 'musicCredit');
     document.getElementById('btn-settings-tutorial').textContent = t(L, 'btnReplayTutorial');
     document.getElementById('btn-settings-new-hand').textContent = t(L, 'btnNewHand');
     document.getElementById('btn-settings-reset').textContent = t(L, 'btnResetScores');
@@ -473,6 +579,7 @@ class WhistApp {
     coachBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
     if (coachPill) coachPill.textContent = on ? t(L, 'coachOn') : t(L, 'coachOff');
     document.getElementById('chk-crt').checked = !!this.prefs.crtOn;
+    document.getElementById('chk-bgm').checked = !!this.prefs.bgmOn;
     document.getElementById('chk-sound').checked = this.prefs.soundOn;
     document.getElementById('guide-modal-title').textContent = t(L, 'guideModalTitle');
     document.getElementById('tut-pill').textContent = t(L, 'tutBadge');
@@ -578,10 +685,13 @@ class WhistApp {
     this.runToken++;
     this.botBusy = false;
     this.trickFreeze = null;
+    this.freezeDisplayState = null;
     this.seatBubbles = ['', '', '', ''];
     this.clearBanner();
     this.hideCoach();
     this.closeModal('result-modal');
+    const slots = document.getElementById('trick-slots');
+    if (slots) slots.className = 'trick-slots';
 
     const resp = await this.engine.call({
       op: 'newRound',
@@ -615,10 +725,13 @@ class WhistApp {
     this.tutorialMode = true;
     this.botBusy = false;
     this.trickFreeze = null;
+    this.freezeDisplayState = null;
     this.seatBubbles = ['', '', '', ''];
     this.clearBanner();
     this.hideCoach();
     this.closeModal('result-modal');
+    const slots = document.getElementById('trick-slots');
+    if (slots) slots.className = 'trick-slots';
 
     const resp = await this.engine.call({ op: 'newTutorial' });
     this.ingestResponse(resp);
@@ -630,6 +743,7 @@ class WhistApp {
   ingestResponse(resp) {
     this.state = resp.state;
     this.legal = resp.legal || { legalCards: [], reasons: {} };
+    this.saveSession();
   }
 
   // ==================== PLAY EXECUTION ====================
@@ -676,6 +790,11 @@ class WhistApp {
 
     if (ev?.trickCompleted) {
       const completed = nextState.completedTricks[nextState.completedTricks.length - 1];
+      // Freeze displayed trick counts, books, gauge, and Trick N label until winner highlight & sweep finish!
+      this.freezeDisplayState = {
+        ...this.state,
+        hands: nextState.hands,
+      };
       this.trickFreeze = completed;
       this.ingestResponse(resp);
       this.render();
@@ -683,6 +802,16 @@ class WhistApp {
       const pace = PACE_MS[this.prefs.speed] || PACE_MS.normal;
       await this.sleep(pace.trickPause);
       if (tok !== this.runToken) return;
+
+      // Sweep cards toward the trick winner before awarding the book & incrementing counts
+      const slotsEl = document.getElementById('trick-slots');
+      if (slotsEl) slotsEl.className = `trick-slots is-sweeping sweep-to-${completed.winner}`;
+      await this.sleep(240);
+      if (tok !== this.runToken) return;
+
+      this.trickFreeze = null;
+      this.freezeDisplayState = null;
+      if (slotsEl) slotsEl.className = 'trick-slots';
 
       const winTeam = completed.winner % 2;
       const teamTricks = this.state.tricksWonByTeam[winTeam];
@@ -701,7 +830,6 @@ class WhistApp {
         );
       }
 
-      this.trickFreeze = null;
       this.render();
 
       if (this.state.phase === 'round_end') {
@@ -866,6 +994,7 @@ class WhistApp {
       }
       this.savePrefs();
     }
+    this.saveSession();
 
     if (res.winningTeam === 0) {
       sound.roundWin();
@@ -1088,7 +1217,7 @@ class WhistApp {
   }
 
   renderHud() {
-    const s = this.state;
+    const s = this.getDisplayState();
     const L = this.prefs.lang;
 
     const meta = `${t(L, 'roundLabel', { n: s.roundNumber })} · ${t(L, 'trickLabel', { n: s.trickNumber })}`;
@@ -1179,21 +1308,22 @@ class WhistApp {
 
   updateTutorialBanner() {
     const el = document.getElementById('tutorial-banner');
-    if (!this.tutorialMode || !this.state) {
+    const s = this.getDisplayState();
+    if (!this.tutorialMode || !s) {
       el.classList.add('hidden');
       return;
     }
     el.classList.remove('hidden');
     const L = this.prefs.lang;
     let key = 'tutStep3';
-    if (this.state.phase === 'round_end') key = 'tutStepComplete';
-    else if (this.state.trickNumber <= 2) key = 'tutStep1';
-    else if (this.state.trickNumber <= 6) key = 'tutStep2';
+    if (s.phase === 'round_end') key = 'tutStepComplete';
+    else if (s.trickNumber <= 2) key = 'tutStep1';
+    else if (s.trickNumber <= 6) key = 'tutStep2';
     document.getElementById('tut-message').textContent = t(L, key);
   }
 
   renderSeats() {
-    const s = this.state;
+    const s = this.getDisplayState();
     const L = this.prefs.lang;
 
     for (const p of [1, 2, 3]) {

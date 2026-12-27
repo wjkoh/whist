@@ -63,6 +63,12 @@ func handleCall(_ js.Value, args []js.Value) any {
 		}
 		return encodeStateResp(st)
 
+	case "analyzeHuman":
+		if req.State == nil {
+			return encodeResp(apiResponse{OK: false, Error: "state required"})
+		}
+		return encodeStateResp(req.State)
+
 	case "computeDecision":
 		diff := req.Difficulty
 		if diff == "" {
