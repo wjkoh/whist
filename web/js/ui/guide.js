@@ -8,8 +8,8 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js';
-import { t } from '../i18n.js';
+} from './cards-svg.js?v=20261227k';
+import { t } from '../i18n.js?v=20261227k';
 
 const GUIDE_TABS = {
   en: [
@@ -62,7 +62,10 @@ export class GuideController {
     for (const tab of tabs) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `guide-tab ${this.activeTab === tab.id ? 'active' : ''}`;
+      const isSelected = this.activeTab === tab.id;
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      btn.className = `guide-tab ${isSelected ? 'active' : ''}`;
       btn.textContent = tab.label;
       btn.addEventListener('click', () => {
         this.activeTab = tab.id;

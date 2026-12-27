@@ -27,8 +27,18 @@ func main() {
 		fmt.Printf("whist-sim %s\n", version)
 		return
 	}
+	if *games <= 0 {
+		fmt.Fprintln(os.Stderr, "error: -games must be > 0")
+		os.Exit(2)
+	}
 
 	diff := engine.Difficulty(*diffFlag)
+	switch diff {
+	case engine.DifficultyCasual, engine.DifficultyClub, engine.DifficultyMaster:
+	default:
+		fmt.Fprintf(os.Stderr, "error: invalid -difficulty %q (use casual, club, or master)\n", *diffFlag)
+		os.Exit(2)
+	}
 	workers := runtime.NumCPU()
 	if workers > *games {
 		workers = *games

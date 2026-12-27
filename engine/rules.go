@@ -54,7 +54,7 @@ type GameEvent struct {
 	Card           Card   `json:"card"`
 	WasRuff        bool   `json:"wasRuff,omitempty"`
 	TrickCompleted bool   `json:"trickCompleted,omitempty"`
-	TrickWinner    int    `json:"trickWinner,omitempty"`
+	TrickWinner    int    `json:"trickWinner"`
 	GameWonBy      int    `json:"gameWonBy"`   // -1 if none, 0 or 1 if a team reached GameGoal
 	RubberWonBy    int    `json:"rubberWonBy"` // -1 if none, 0 or 1 if a team reached 2 games
 }
@@ -327,6 +327,7 @@ func applyPlayInPlace(s *State, player int, card Card, recordDetails bool) {
 			Player:      player,
 			Card:        card,
 			WasRuff:     wasRuff,
+			TrickWinner: -1,
 			GameWonBy:   -1,
 			RubberWonBy: -1,
 		}
@@ -406,6 +407,8 @@ func scoreRound(s *State) RoundResult {
 	if goal <= 0 {
 		goal = DefaultGameGoal
 	}
+	startPoints := s.Match.Points
+	var awardedHonors [2]int
 	var totalDelta [2]int
 	gameWonBy := -1
 	rubberWonBy := -1
@@ -420,12 +423,13 @@ func scoreRound(s *State) RoundResult {
 	// Apply honor points only if game not already won by tricks
 	if gameWonBy < 0 && s.Match.HonorsEnabled {
 		for tm := 0; tm < 2; tm++ {
-			if honorPts[tm] > 0 && s.Match.Points[tm] < goal-1 {
+			if honorPts[tm] > 0 && startPoints[tm] < goal-1 {
 				add := honorPts[tm]
 				if s.Match.Points[tm]+add > goal {
 					add = goal - s.Match.Points[tm]
 				}
 				s.Match.Points[tm] += add
+				awardedHonors[tm] = add
 				totalDelta[tm] += add
 				if s.Match.Points[tm] >= goal && gameWonBy < 0 {
 					gameWonBy = tm
@@ -449,7 +453,7 @@ func scoreRound(s *State) RoundResult {
 		TeamTricks:    s.TricksWonByTeam,
 		SeatTricks:    s.TricksWonBySeat,
 		TrickPoints:   trickPts,
-		HonorPoints:   honorPts,
+		HonorPoints:   awardedHonors,
 		TotalDelta:    totalDelta,
 		HonorsCount:   s.InitialHonors,
 		HonorsEnabled: s.Match.HonorsEnabled,

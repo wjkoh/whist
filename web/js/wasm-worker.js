@@ -7,35 +7,32 @@ const pendingQueue = [];
 
 async function bootWasm() {
   try {
-    importScripts('../wasm_exec.js');
+    const ver = self.location.search || '';
+    importScripts('../wasm_exec.js' + ver);
     const go = new Go();
 
     let result;
-    const wasmUrl = '../whist.wasm';
-    if (typeof WebAssembly.instantiateStreaming === 'function') {
+    const wasmUrl = '../whist.wasm' + ver;
+    const resp = await fetch(wasmUrl);
+    if (!resp.ok) throw new Error('Failed to fetch whist.wasm: HTTP ' + resp.status);
+    const contentType = resp.headers.get('content-type') || '';
+    if (typeof WebAssembly.instantiateStreaming === 'function' && contentType.includes('application/wasm')) {
+      const clone = resp.clone();
       try {
-        const resp = await fetch(wasmUrl);
-        if (!resp.ok) throw new Error('Failed to fetch whist.wasm: HTTP ' + resp.status);
-        const contentType = resp.headers.get('content-type') || '';
-        if (contentType.includes('application/wasm')) {
-          result = await WebAssembly.instantiateStreaming(resp, go.importObject);
-        } else {
-          const buf = await resp.arrayBuffer();
-          result = await WebAssembly.instantiate(buf, go.importObject);
-        }
+        result = await WebAssembly.instantiateStreaming(resp, go.importObject);
       } catch (_streamErr) {
-        const resp = await fetch(wasmUrl);
-        const buf = await resp.arrayBuffer();
+        const buf = await clone.arrayBuffer();
         result = await WebAssembly.instantiate(buf, go.importObject);
       }
     } else {
-      const resp = await fetch(wasmUrl);
       const buf = await resp.arrayBuffer();
       result = await WebAssembly.instantiate(buf, go.importObject);
     }
 
     go.run(result.instance).catch((err) => {
-      self.postMessage({ type: 'fatal', error: String(err) });
+      initError = err && err.message ? err.message : String(err);
+      ready = false;
+      self.postMessage({ type: 'fatal', error: initError });
     });
 
     const start = performance.now();

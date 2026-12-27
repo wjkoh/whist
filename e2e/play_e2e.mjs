@@ -55,7 +55,7 @@ function startStaticServer(dir) {
       const urlPath = (req.url || '/').split('?')[0];
       const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
       const fullPath = path.resolve(dir, rel);
-      if (!fullPath.startsWith(dir)) {
+      if (fullPath !== dir && !fullPath.startsWith(dir + path.sep)) {
         res.writeHead(403);
         res.end('Forbidden');
         return;

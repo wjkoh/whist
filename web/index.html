@@ -6,7 +6,7 @@
   <title>Whist (휘스트) | Classic 4-Player Partnership Card Game</title>
   <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
-  <link rel="stylesheet" href="./css/style.css?v=20261227i" />
+  <link rel="stylesheet" href="./css/style.css?v=20261227k" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -210,7 +210,7 @@
   </div>
 
   <!-- Welcome Modal -->
-  <div id="welcome-modal" class="modal-backdrop">
+  <div id="welcome-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="w-title">
     <div class="modal-card modal-welcome">
       <div class="welcome-top">
         <span class="welcome-eyebrow" id="w-eyebrow">CLASSIC 4-PLAYER PARTNERSHIP CARD GAME</span>
@@ -272,7 +272,7 @@
   </div>
 
   <!-- 4-Tab Visual Guide Modal -->
-  <div id="guide-modal" class="modal-backdrop">
+  <div id="guide-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
     <div class="modal-card modal-guide">
       <div class="modal-header">
         <h2 id="guide-modal-title">Whist Visual Guide</h2>
@@ -284,12 +284,12 @@
   </div>
 
   <!-- Round Summary Modal -->
-  <div id="result-modal" class="modal-backdrop">
+  <div id="result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Round Summary">
     <div class="modal-card modal-result" id="result-card"></div>
   </div>
 
   <!-- Settings Modal -->
-  <div id="settings-modal" class="modal-backdrop">
+  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="s-title">
     <div class="modal-card modal-settings">
       <div class="modal-header">
         <h2 id="s-title">Table Settings</h2>
@@ -379,6 +379,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261227i"></script>
+  <script type="module" src="./js/app.js?v=20261227k"></script>
 </body>
 </html>

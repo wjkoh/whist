@@ -59,7 +59,7 @@ function startStaticServer(dir) {
       const urlPath = (req.url || '/').split('?')[0];
       const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
       const fullPath = path.resolve(dir, rel);
-      if (!fullPath.startsWith(dir)) {
+      if (fullPath !== dir && !fullPath.startsWith(dir + path.sep)) {
         res.writeHead(403);
         res.end('Forbidden');
         return;
@@ -275,6 +275,10 @@ async function assertNoGameplayOverlap(cdp, label) {
       if (vis(badge) && vis(tl) && overlap(badge.getBoundingClientRect(), tl.getBoundingClientRect(), 0.5)) {
         issues.push(r.name + ' badge covers top-left rank');
       }
+    }
+    const coachBody = document.getElementById('coach-body')?.textContent || '';
+    if (coach && /\{[a-zA-Z0-9_]+\}/.test(coachBody)) {
+      issues.push('Unresolved i18n placeholder in AI Coach: ' + coachBody);
     }
     // Slots vs Seats, Coach, Hand, Viewport, Badges, and each other
     for (let i = 0; i < slots.length; i++) {
@@ -507,41 +511,166 @@ async function runSuite() {
     await cdp.waitFor(`window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy`, 'seat 0 ready to play');
     await assertNoGameplayOverlap(cdp, 'Whist pre-play 390x664');
 
-    // Two-Tap Mobile Confirmation check: Tap 1 selects card without playing; Tap 2 submits!
+    // Two-Tap Mobile Confirmation + Switch Selection + Cancel + Full 13-Trick Real Touch Game!
+    const legalCount1 = await cdp.eval(`window.__whistApp.legal.legalCards.length`);
     const handBeforeTap1 = await cdp.eval(`window.__whistApp.state.hands[0].length`);
+    assert(legalCount1 >= 2, `Expected >=2 legal cards on Trick 1 lead, got ${legalCount1}`);
+
+    // Verify touch-action: manipulation prevents iOS Safari double-tap zoom
+    const touchAction = await cdp.eval(`getComputedStyle(document.querySelector('#player-hand .playing-card')).touchAction`);
+    assert(touchAction.includes('manipulation'), `Expected touch-action: manipulation on cards, got: ${touchAction}`);
+
+    // Tap 1 on Card 0 -> armed, NOT played
     await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
-    const armedCheck = await cdp.eval(`({
+    const armed1 = await cdp.eval(`({
       handLen: window.__whistApp.state.hands[0].length,
       armed: window.__whistApp.armedCard,
       confirmVisible: !document.getElementById('play-confirm-bar').classList.contains('hidden'),
       hasArmedClass: !!document.querySelector('#player-hand .playing-card.card-armed'),
     })`);
-    assert(armedCheck.handLen === handBeforeTap1, 'Tap 1 on mobile must NOT immediately play card');
-    assert(armedCheck.armed !== null && armedCheck.confirmVisible && armedCheck.hasArmedClass, `Tap 1 should arm card & show confirm bar: ${JSON.stringify(armedCheck)}`);
-    await cdp.shot('whist-mobile-armed-664');
-    // Tap 2 on the armed card submits it!
+    assert(armed1.handLen === handBeforeTap1, 'Tap 1 on mobile must NOT immediately play card');
+    assert(armed1.armed !== null && armed1.confirmVisible && armed1.hasArmedClass, `Tap 1 should arm card & show confirm bar: ${JSON.stringify(armed1)}`);
+    await cdp.shot('whist-mobile-armed-cardA');
+
+    // Tap a DIFFERENT legal card -> switches selection cleanly without playing!
+    await cdp.touchTap('#player-hand .playing-card:not(.card-illegal):not(.card-armed)');
+    const armed2 = await cdp.eval(`({
+      handLen: window.__whistApp.state.hands[0].length,
+      armed: window.__whistApp.armedCard,
+    })`);
+    assert(armed2.handLen === handBeforeTap1, 'Switching selection must NOT play card');
+    assert(armed2.armed !== null && armed2.armed !== armed1.armed, 'Tapping another card must switch armedCard');
+    await cdp.shot('whist-mobile-switched-cardB');
+
+    // Tap Cancel -> disarms cleanly
+    await cdp.touchTap('#btn-cancel-play');
+    const disarmed = await cdp.eval(`window.__whistApp.armedCard === null && document.getElementById('play-confirm-bar').classList.contains('hidden')`);
+    assert(disarmed, 'Cancel button must disarm selected card');
+
+    // Tap 1 + Tap 2 on the same card -> submits Trick 1!
+    await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
     await cdp.touchTap('#player-hand .playing-card.card-armed');
 
     // Wait until all 4 cards are simultaneously visible on the table (during trickFreeze)
     await cdp.waitFor(`document.querySelectorAll('#trick-slots .trick-slot .playing-card').length === 4`, '4 cards on table');
     const trickAudit = await assertNoGameplayOverlap(cdp, 'Whist 4-card active trick 390x664');
     await cdp.shot('whist-mobile-active-trick-664');
-    console.log(`  ✓ Verified two-tap confirm + 4-card active trick on 390x664: ${trickAudit.slotsCount} played cards, ${trickAudit.seatsCount} AI seats, ZERO overlaps!`);
+    console.log(`  ✓ Verified two-tap switch/cancel/submit + 4-card active trick on 390x664 (${trickAudit.slotsCount} cards, ZERO overlaps)`);
 
-    // Wait for trick sweep to finish and test Play-button confirmation at 375x667 too
-    await cdp.waitFor(`window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy && !window.__whistApp.trickFreeze`, 'next turn');
-    await cdp.setViewport(375, 667, true);
+    // Play the REST of the real 13-trick Whist hand via real touch events!
+    // Also tests: illegal grayed-out card touch (ZERO tilt!), Play button submit, 375x667 check, and forced 1-tap Trick 13!
+    await cdp.eval(`window.__whistApp.prefs.speed = 'brisk'; window.__whistApp.savePrefs();`);
+    let testedIllegalTouch = false;
+    let testedPlayBtn = false;
+    let testedForcedOneTap = false;
+    let tricksPlayedByTouch = 1;
+    const playDeadline = Date.now() + 75000;
+    while (Date.now() < playDeadline) {
+      const st = await cdp.eval(`(() => {
+        const app = window.__whistApp;
+        const s = app?.state;
+        return {
+          phase: s?.phase,
+          cur: s?.currentPlayer,
+          trick: s?.trickNumber,
+          handLen: (s?.hands?.[0] || []).length,
+          legalLen: (app?.legal?.legalCards || []).length,
+          hasIllegal: !!document.querySelector('#player-hand .playing-card.card-illegal'),
+          botBusy: app?.botBusy,
+          freeze: !!app?.trickFreeze,
+          resultOpen: document.getElementById('result-modal').classList.contains('open'),
+        };
+      })()`);
+      if (st.phase === 'round_end' && st.resultOpen) break;
+      if (st.botBusy || st.freeze || st.cur !== 0 || st.phase !== 'playing') {
+        await sleep(60);
+        continue;
+      }
+
+      if (tricksPlayedByTouch === 1) {
+        await cdp.setViewport(375, 667, true);
+        await assertNoGameplayOverlap(cdp, 'Whist Trick 2 on 375x667');
+      } else if (tricksPlayedByTouch === 2) {
+        await cdp.setViewport(390, 664, true);
+      }
+
+      // Test touching a grayed-out illegal card: must NOT tilt or play!
+      if (!testedIllegalTouch && st.hasIllegal) {
+        await cdp.touchTap('#player-hand .playing-card.card-illegal');
+        const illCheck = await cdp.eval(`(() => {
+          const el = document.querySelector('#player-hand .playing-card.card-illegal');
+          const cs = getComputedStyle(el);
+          return {
+            transform: cs.transform,
+            handLen: window.__whistApp.state.hands[0].length,
+            armed: window.__whistApp.armedCard,
+          };
+        })()`);
+        assert(illCheck.transform === 'none', `Grayed-out illegal card tilted on touch! transform=${illCheck.transform}`);
+        assert(illCheck.handLen === st.handLen, 'Touching illegal card must not play it');
+        assert(illCheck.armed === null, 'Touching illegal card must not arm it');
+        await cdp.shot('whist-mobile-illegal-untilt-664');
+        testedIllegalTouch = true;
+      }
+
+      if (st.legalLen === 1) {
+        // Forced single legal card -> submits cleanly on 1 tap!
+        await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
+        await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, 'forced 1-tap play');
+        testedForcedOneTap = true;
+      } else if (!testedPlayBtn) {
+        await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
+        await cdp.waitFor(`!document.getElementById('play-confirm-bar').classList.contains('hidden')`, 'confirm bar');
+        await cdp.touchTap('#btn-confirm-play');
+        await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, 'Play button submit');
+        testedPlayBtn = true;
+      } else {
+        await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
+        await cdp.touchTap('#player-hand .playing-card.card-armed');
+        await cdp.waitFor(`window.__whistApp.state.hands[0].length === ${st.handLen - 1}`, '2-tap card submit');
+      }
+      tricksPlayedByTouch++;
+      await sleep(80);
+    }
+    assert(tricksPlayedByTouch === 13, `Expected 13 tricks played by touch, got ${tricksPlayedByTouch}`);
+    assert(testedPlayBtn, 'Play button confirm path not exercised');
+    assert(testedForcedOneTap, 'Forced 1-tap path (Trick 13) not exercised');
+    await sleep(220);
+    const realResFit = await cdp.eval(`(() => {
+      const c = document.getElementById('result-card');
+      return { sh: c.scrollHeight, ch: c.clientHeight, sw: c.scrollWidth, cw: c.clientWidth };
+    })()`);
+    assert(realResFit.sh <= realResFit.ch + 2 && realResFit.sw <= realResFit.cw + 2, `Real Result modal overflow on 390x664: ${JSON.stringify(realResFit)}`);
+    await cdp.shot('whist-mobile-result-664');
+
+    // Verify clicking Guide from inside Result Modal opens Guide ON TOP of Result Modal (z-index fix)
+    await cdp.touchTap('#btn-res-guide');
+    await cdp.waitFor(`document.getElementById('guide-modal').classList.contains('open')`, 'guide opened over result modal');
+    const guideOnTop = await cdp.eval(`(() => {
+      const closeBtn = document.getElementById('btn-guide-close');
+      const r = closeBtn.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!top && (top === closeBtn || closeBtn.contains(top));
+    })()`);
+    assert(guideOnTop, 'Guide modal must render ON TOP of Result modal when opened via #btn-res-guide');
+    await cdp.shot('whist-mobile-guide-over-result-664');
+    await cdp.touchTap('#btn-guide-close');
+    await cdp.waitFor(`!document.getElementById('guide-modal').classList.contains('open')`, 'guide closed over result');
+    console.log(`  ✓ Completed FULL 13-trick Whist game via mobile touch (illegal untilt=${testedIllegalTouch}, forced 1-tap=${testedForcedOneTap}, Guide-over-Result OK)!`);
+
+    // Deal Hand 2 and verify mid-hand reload persistence
+    await cdp.touchTap('#btn-next-round');
+    await cdp.waitFor(`!document.getElementById('result-modal').classList.contains('open') && window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy`, 'Hand 2 started');
+    const h2LegalLen = await cdp.eval(`window.__whistApp.legal.legalCards.length`);
     await cdp.touchTap('#player-hand .playing-card:not(.card-illegal)');
-    await cdp.waitFor(`!document.getElementById('play-confirm-bar').classList.contains('hidden')`, 'confirm bar on 375x667');
-    await cdp.touchTap('#btn-confirm-play');
-    await cdp.waitFor(`document.querySelectorAll('#trick-slots .trick-slot .playing-card').length === 4`, '4 cards on 375x667');
-    await assertNoGameplayOverlap(cdp, 'Whist 4-card active trick 375x667');
-    console.log('  ✓ Verified Play-button confirm + 4-card active trick on 375x667 (iPhone SE): ZERO overlaps!');
+    if (h2LegalLen > 1) {
+      await cdp.touchTap('#player-hand .playing-card.card-armed');
+    }
+    await cdp.waitFor(`!window.__whistApp.botBusy && !window.__whistApp.trickFreeze && window.__whistApp.state?.hands[0].length <= 12`, 'Hand 2 Trick 1 done');
 
     // 5. Mobile mid-hand reload persistence
     console.log('\n[Test 5] Mobile mid-hand reload persistence...');
     await cdp.setViewport(390, 664, true);
-    await cdp.waitFor(`!window.__whistApp.botBusy && !window.__whistApp.trickFreeze && window.__whistApp.state?.hands[0].length <= 11`, 'after 2 tricks');
     const beforeReload = await cdp.eval(`({ trick: window.__whistApp.state.trickNumber, handLen: window.__whistApp.state.hands[0].length })`);
     await cdp.send('Page.reload');
     await cdp.waitFor(`window.__whistApp && document.getElementById('loading-overlay')?.classList.contains('fade-out')`, 'reload boot');
@@ -555,36 +684,6 @@ async function runSuite() {
     assert(afterReload.handLen === beforeReload.handLen, `Hand length mismatch after reload: ${afterReload.handLen} vs ${beforeReload.handLen}`);
     await assertNoGameplayOverlap(cdp, 'Whist post-reload 390x664');
     console.log(`  ✓ Mid-hand mobile reload preserved Trick ${afterReload.trick} (${afterReload.handLen} cards in hand)`);
-
-    // Capture uncluttered Result Modal on mobile 390x664 and verify zero overflow
-    await cdp.eval(`(() => {
-      const app = window.__whistApp;
-      app.state.result = {
-        winningTeam: 1,
-        teamTricks: [3, 10],
-        seatTricks: [1, 5, 2, 5],
-        trickPoints: [0, 4],
-        honorsEnabled: false,
-        honorsCount: [2, 2],
-        honorPoints: [0, 0],
-        gameWonBy: -1,
-        rubberWonBy: -1,
-      };
-      app.lastAiAdaptation = {
-        adaptive: true, prev: 50, next: 41, delta: -9, usWon: false,
-        prevTier: app.getAiTier(50), nextTier: app.getAiTier(41),
-      };
-      app.renderResultModal();
-      app.openModal('result-modal');
-    })()`);
-    await sleep(220);
-    const resFit = await cdp.eval(`(() => {
-      const c = document.getElementById('result-card');
-      return { sh: c.scrollHeight, ch: c.clientHeight, sw: c.scrollWidth, cw: c.clientWidth };
-    })()`);
-    assert(resFit.sh <= resFit.ch + 2 && resFit.sw <= resFit.cw + 2, `Result modal overflow on 390x664: ${JSON.stringify(resFit)}`);
-    await cdp.shot('whist-mobile-result-664');
-    await cdp.eval(`window.__whistApp.closeModal('result-modal')`);
 
     // 6. Desktop 1440x900 compass preservation check
     console.log('\n[Test 6] Desktop 1440x900 compass layout preservation check...');

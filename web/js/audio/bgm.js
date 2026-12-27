@@ -3,7 +3,7 @@
 //   1. Erik Satie — Gymnopédie No. 1 (1888)
 //   2. Frédéric Chopin — Waltz in A Minor, B.150 (1847)
 
-import { sound } from './sound.js?v=20261227f';
+import { sound } from './sound.js?v=20261227k';
 
 const NOTE_FREQ = {};
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -91,11 +91,13 @@ class ParlorBgm {
         if (document.hidden) {
           this.master.gain.cancelScheduledValues(now);
           this.master.gain.setTargetAtTime(0.0001, now, 0.15);
+          this.stopScheduler();
         } else if (this.enabled) {
           this.ctx.resume().catch(() => {});
           this.master.gain.cancelScheduledValues(now);
           this.master.gain.setTargetAtTime(0.14, now, 0.35);
-          this.nextBarTime = Math.max(this.nextBarTime, now + 0.1);
+          this.nextBarTime = now + 0.1;
+          this.startScheduler();
         }
       });
     }
@@ -142,15 +144,20 @@ class ParlorBgm {
     if (this.enabled && !document.hidden) {
       sound.unlock(true);
       this.master.gain.setTargetAtTime(0.14, now, 0.28);
+      this.nextBarTime = Math.max(this.nextBarTime, now + 0.08);
       if (!this.started) this.startScheduler();
       else this.tick();
     } else {
       this.master.gain.setTargetAtTime(0.0001, now, 0.18);
+      this.stopScheduler();
     }
   }
 
   unlock() {
     if (!this.enabled) return;
+    if (this.ctx && this.master && this.ctx.state === 'running' && this.started && !document.hidden) {
+      return;
+    }
     const ctx = this.ensureGraph();
     if (!ctx) return;
     sound.unlock(true);
@@ -158,7 +165,8 @@ class ParlorBgm {
       ctx.resume().then(() => {
         if (this.enabled && !document.hidden) {
           this.nextBarTime = Math.max(this.nextBarTime, ctx.currentTime + 0.08);
-          this.tick();
+          if (!this.started) this.startScheduler();
+          else this.tick();
         }
       }).catch(() => {});
     }
@@ -180,6 +188,14 @@ class ParlorBgm {
     this.nextBarTime = this.ctx.currentTime + 0.15;
     this.timer = window.setInterval(() => this.tick(), 250);
     this.tick();
+  }
+
+  stopScheduler() {
+    if (this.timer) {
+      window.clearInterval(this.timer);
+      this.timer = 0;
+    }
+    this.started = false;
   }
 
   playFeltNote(note, t0, dur, vel = 0.18, isBass = false) {
@@ -216,6 +232,10 @@ class ParlorBgm {
   tick() {
     if (!this.ctx || !this.enabled || document.hidden) return;
     if (this.ctx.state !== 'running') return;
+
+    if (this.nextBarTime < this.ctx.currentTime - 0.1) {
+      this.nextBarTime = this.ctx.currentTime + 0.08;
+    }
 
     const lookahead = 1.4;
     while (this.nextBarTime < this.ctx.currentTime + lookahead) {

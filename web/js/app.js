@@ -1,17 +1,17 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js';
-import { sound } from './audio/sound.js?v=20261227f';
-import { bgm } from './audio/bgm.js?v=20261227f';
+import { TableGL } from './webgl/table-gl.js?v=20261227k';
+import { sound } from './audio/sound.js?v=20261227k';
+import { bgm } from './audio/bgm.js?v=20261227k';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261227h';
-import { GuideController, renderCardTracker } from './ui/guide.js';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227i';
+} from './ui/cards-svg.js?v=20261227k';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227k';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227k';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -36,13 +36,23 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261227k');
     this.nextId = 1;
     this.pending = new Map();
+    this.fatalError = null;
     this.readyPromise = new Promise((resolve, reject) => {
       this._resolveReady = resolve;
       this._rejectReady = reject;
     });
+
+    const failAll = (err) => {
+      this.fatalError = err;
+      this._rejectReady(err);
+      for (const [, entry] of this.pending) {
+        entry.reject(err);
+      }
+      this.pending.clear();
+    };
 
     this.worker.onmessage = (e) => {
       const msg = e.data;
@@ -51,7 +61,7 @@ class WasmEngineClient {
         return;
       }
       if (msg.type === 'fatal') {
-        this._rejectReady(new Error(msg.error || 'WASM fatal error'));
+        failAll(new Error(msg.error || 'WASM fatal error'));
         return;
       }
       const entry = this.pending.get(msg.id);
@@ -61,7 +71,10 @@ class WasmEngineClient {
       }
     };
     this.worker.onerror = (err) => {
-      this._rejectReady(new Error(err.message || 'Worker error'));
+      failAll(new Error(err.message || 'Worker error'));
+    };
+    this.worker.onmessageerror = () => {
+      failAll(new Error('Worker message deserialization error'));
     };
   }
 
@@ -70,6 +83,7 @@ class WasmEngineClient {
   }
 
   async call(req) {
+    if (this.fatalError) throw this.fatalError;
     const id = this.nextId++;
     const msg = await new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
@@ -93,6 +107,7 @@ class WhistApp {
     this.legal = { legalCards: [], reasons: {} };
     this.tutorialMode = false;
     this.botBusy = false;
+    this.actionBusy = false;
     this.trickFreeze = null;
     this.freezeDisplayState = null;
     this.runToken = 0;
@@ -104,6 +119,7 @@ class WhistApp {
     this.seatBubbles = ['', '', '', ''];
     this.bannerTimer = 0;
     this.lastAiAdaptation = null;
+    this.renderedTrickCards = new Map();
 
     this.guide = new GuideController(
       document.getElementById('guide-modal'),
@@ -341,10 +357,15 @@ class WhistApp {
       this.prefs.hasVisited = true;
       this.savePrefs();
       this.closeModal('welcome-modal');
+      const wasTutorial = this.tutorialMode;
       this.tutorialMode = false;
       this.updateTutorialBanner();
-      this.advanceBotsIfNeeded();
-      this.maybeAutoCoach();
+      if (wasTutorial || !this.state || this.state.phase === 'round_end') {
+        this.startNewRound();
+      } else {
+        this.advanceBotsIfNeeded();
+        this.maybeAutoCoach();
+      }
     });
     document.getElementById('btn-start-guide').addEventListener('click', () => {
       this.prefs.hasVisited = true;
@@ -375,6 +396,7 @@ class WhistApp {
         this.prefs.match.gameGoal = Number(b.dataset.goal);
         if (this.state) this.state.match.gameGoal = this.prefs.match.gameGoal;
         this.savePrefs();
+        this.saveSession();
         this.applyPrefsToUI();
         this.render();
       });
@@ -383,6 +405,7 @@ class WhistApp {
       this.prefs.match.honorsEnabled = e.target.checked;
       if (this.state) this.state.match.honorsEnabled = e.target.checked;
       this.savePrefs();
+      this.saveSession();
     });
     document.getElementById('chk-four-color').addEventListener('change', (e) => {
       this.prefs.fourColor = e.target.checked;
@@ -418,7 +441,7 @@ class WhistApp {
       this.renderHintStrip();
     });
     document.getElementById('table-stage').addEventListener('click', (e) => {
-      if (this.armedCard !== null && e.target.id === 'table-stage') {
+      if (this.armedCard !== null && (e.target.id === 'table-stage' || e.target.id === 'center-arena')) {
         this.armedCard = null;
         this.renderPlayerHand();
         this.renderHintStrip();
@@ -484,6 +507,17 @@ class WhistApp {
       if (e.key === 'Escape') {
         this.guide.close();
         this.closeModal('settings-modal');
+        if (this.prefs.hasVisited) this.closeModal('welcome-modal');
+        const tracker = document.getElementById('tracker-drawer');
+        if (tracker && !tracker.classList.contains('hidden')) {
+          tracker.classList.add('hidden');
+          document.getElementById('btn-tracker')?.classList.remove('active');
+        }
+        if (this.armedCard !== null) {
+          this.armedCard = null;
+          this.renderPlayerHand();
+          this.renderHintStrip();
+        }
       }
     });
   }
@@ -683,6 +717,8 @@ class WhistApp {
   }
 
   hideCoach() {
+    this.coachRequestId++;
+    this.coachPending = false;
     document.getElementById('coach-popover').classList.add('hidden');
     this.coachHighlightCard = -1;
     this.armedCard = null;
@@ -726,6 +762,7 @@ class WhistApp {
     this.coachRequestId++;
     this.coachPending = false;
     this.botBusy = false;
+    this.actionBusy = false;
     this.trickFreeze = null;
     this.freezeDisplayState = null;
     this.seatBubbles = ['', '', '', ''];
@@ -768,6 +805,7 @@ class WhistApp {
     this.coachPending = false;
     this.tutorialMode = true;
     this.botBusy = false;
+    this.actionBusy = false;
     this.trickFreeze = null;
     this.freezeDisplayState = null;
     this.seatBubbles = ['', '', '', ''];
@@ -802,11 +840,15 @@ class WhistApp {
 
   // ==================== PLAY EXECUTION ====================
   handleHumanCardClick(card) {
-    if (!this.state || this.botBusy || this.trickFreeze) return;
+    if (!this.state || this.botBusy || this.actionBusy || this.trickFreeze) return;
     if (this.state.phase !== 'playing' || this.state.currentPlayer !== 0) return;
 
     if (!this.legal.legalCards.includes(card)) {
-      this.armedCard = null;
+      if (this.armedCard !== null) {
+        this.armedCard = null;
+        this.renderPlayerHand();
+        this.renderHintStrip();
+      }
       const reasonCode = this.legal.reasons[card];
       if (reasonCode) {
         this.showBanner(t(this.prefs.lang, `reason_${reasonCode}`), 'crimson', 1800);
@@ -814,7 +856,7 @@ class WhistApp {
       return;
     }
 
-    if (this.isTwoTapActive()) {
+    if (this.isTwoTapActive() && this.legal.legalCards.length > 1) {
       if (this.armedCard !== card) {
         this.armedCard = card;
         sound.cardHover();
@@ -829,15 +871,29 @@ class WhistApp {
   }
 
   async executePlayCard(player, card, { deferBotAdvance = false } = {}) {
-    if (player === 0) this.hideCoach();
+    if (player === 0) {
+      if (this.actionBusy) return;
+      this.actionBusy = true;
+      this.hideCoach();
+    }
     const tok = this.runToken;
 
-    const resp = await this.engine.call({
-      op: 'applyPlay',
-      state: this.state,
-      player,
-      card,
-    });
+    let resp;
+    try {
+      resp = await this.engine.call({
+        op: 'applyPlay',
+        state: this.state,
+        player,
+        card,
+      });
+    } catch (err) {
+      if (tok === this.runToken) {
+        if (player === 0) this.actionBusy = false;
+        this.showBanner(err.message || 'Play error', 'crimson', 2200);
+      }
+      return;
+    }
+    if (player === 0 && tok === this.runToken) this.actionBusy = false;
     if (tok !== this.runToken) return;
 
     const nextState = resp.state;
@@ -935,13 +991,17 @@ class WhistApp {
         const p = this.state.currentPlayer;
         this.render();
 
+        const seatLevel =
+          p === 2 && this.prefs.difficulty === 'adaptive'
+            ? Math.max(55, this.getEffectiveAiLevel())
+            : this.getEffectiveAiLevel();
         const [decResp] = await Promise.all([
           this.engine.call({
             op: 'computeDecision',
             state: this.state,
             player: p,
             difficulty: this.prefs.difficulty,
-            aiLevel: this.getEffectiveAiLevel(),
+            aiLevel: seatLevel,
           }),
           this.sleep(pace.play),
         ]);
@@ -1033,10 +1093,10 @@ class WhistApp {
         let rawDelta = 0;
         if (usWon) {
           const margin = Math.max(1, res.teamTricks[0] - 6);
-          rawDelta = Math.min(12, 5 + margin);
+          rawDelta = Math.min(4, 1 + Math.ceil(margin / 2));
         } else {
           const margin = Math.max(1, 7 - res.teamTricks[0]);
-          rawDelta = -Math.min(10, 5 + margin);
+          rawDelta = -Math.min(4, 1 + Math.ceil(margin / 2));
         }
         const next = Math.max(0, Math.min(100, prev + rawDelta));
         this.prefs.aiLevel = next;
@@ -1110,13 +1170,14 @@ class WhistApp {
         })}</div>`
       : '';
 
+    const fmtGR = (g, r) => (L === 'ko' ? `${g}게임 ${r}러버` : `${g}G ${r}R`);
     const usMatchMeta =
       m.games[0] > 0 || m.rubbers[0] > 0
-        ? `${m.points[0]}/${m.gameGoal} · ${m.games[0]}G ${m.rubbers[0]}R`
+        ? `${m.points[0]}/${m.gameGoal} · ${fmtGR(m.games[0], m.rubbers[0])}`
         : `${m.points[0]}/${m.gameGoal}`;
     const themMatchMeta =
       m.games[1] > 0 || m.rubbers[1] > 0
-        ? `${m.points[1]}/${m.gameGoal} · ${m.games[1]}G ${m.rubbers[1]}R`
+        ? `${m.points[1]}/${m.gameGoal} · ${fmtGR(m.games[1], m.rubbers[1])}`
         : `${m.points[1]}/${m.gameGoal}`;
 
     const rowsHtml = [0, 2, 1, 3]
@@ -1140,12 +1201,12 @@ class WhistApp {
           <div class="result-score-tile is-us ${res.winningTeam === 0 ? 'is-winner' : ''}">
             <span class="rst-label">${t(L, 'teamUsShort')}</span>
             <strong class="rst-num">${res.teamTricks[0]}</strong>
-            <span class="rst-sub">+${res.trickPoints[0]} · ${usMatchMeta}</span>
+            <span class="rst-sub">+${res.totalDelta[0]} · ${usMatchMeta}</span>
           </div>
           <div class="result-score-tile is-them ${res.winningTeam === 1 ? 'is-winner' : ''}">
             <span class="rst-label">${t(L, 'teamThemShort')}</span>
             <strong class="rst-num">${res.teamTricks[1]}</strong>
-            <span class="rst-sub">+${res.trickPoints[1]} · ${themMatchMeta}</span>
+            <span class="rst-sub">+${res.totalDelta[1]} · ${themMatchMeta}</span>
           </div>
         </div>
         ${honorsLine}
@@ -1309,7 +1370,7 @@ class WhistApp {
       : t(L, 'turnUpPickedUp', { dealer: dealerName });
 
     document.getElementById('trump-text').innerHTML = `
-      <span class="c-giruda">${t(L, 'trumpLabel')}: ${suitLabel}</span>
+      <span class="c-giruda"><span class="c-lbl">${t(L, 'trumpLabel')}: </span>${suitLabel}</span>
       <span class="c-declarer">${subLine}</span>
     `;
 
@@ -1482,13 +1543,17 @@ class WhistApp {
     const L = this.prefs.lang;
     const slots = document.getElementById('trick-slots');
     const activePlays = this.trickFreeze ? this.trickFreeze.plays : s.currentTrick || [];
+    const nextRendered = new Map();
 
     for (let p = 0; p < 4; p++) {
       const slot = slots.querySelector(`.slot-${p}`);
       slot.innerHTML = '';
       slot.classList.remove('is-winning');
     }
-    if (activePlays.length === 0) return;
+    if (activePlays.length === 0) {
+      this.renderedTrickCards = nextRendered;
+      return;
+    }
 
     const leadSuit = this.trickFreeze ? this.trickFreeze.leadSuit : s.trickLeadSuit;
     const winSeat = this.trickFreeze
@@ -1497,15 +1562,18 @@ class WhistApp {
 
     for (const pl of activePlays) {
       const slot = slots.querySelector(`.slot-${pl.player}`);
-      slot.appendChild(
-        createCardElement(pl.card, {
-          trump: s.trumpSuit,
-          showBadges: this.prefs.showBadges,
-          fourColor: this.prefs.fourColor,
-          lang: L,
-          size: 'trick',
-        })
-      );
+      const cardEl = createCardElement(pl.card, {
+        trump: s.trumpSuit,
+        showBadges: this.prefs.showBadges,
+        fourColor: this.prefs.fourColor,
+        lang: L,
+        size: 'trick',
+      });
+      if (this.renderedTrickCards.get(pl.player) !== pl.card) {
+        cardEl.classList.add('card-just-played');
+      }
+      nextRendered.set(pl.player, pl.card);
+      slot.appendChild(cardEl);
       const tag = document.createElement('span');
       tag.className = 'trick-seat-tag';
       tag.textContent = SEAT_NAMES[L][pl.player];
@@ -1514,6 +1582,7 @@ class WhistApp {
         slot.classList.add('is-winning');
       }
     }
+    this.renderedTrickCards = nextRendered;
   }
 
   computePartialWinnerSeat(plays, trump, leadSuit) {
@@ -1577,8 +1646,8 @@ class WhistApp {
       el.style.setProperty('--fan-rot', `${(offset * 1.45).toFixed(2)}deg`);
       el.style.setProperty('--fan-y', `${arcDrop.toFixed(1)}px`);
 
-      el.addEventListener('pointerenter', () => {
-        if (!el.classList.contains('card-illegal')) sound.cardHover();
+      el.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'touch' && !el.classList.contains('card-illegal')) sound.cardHover();
       });
       el.addEventListener('click', () => this.handleHumanCardClick(card));
       container.appendChild(el);
@@ -1599,7 +1668,7 @@ class WhistApp {
       textEl.classList.add('hidden');
       confirmBar.classList.remove('hidden');
       document.getElementById('btn-confirm-play').textContent = t(L, 'btnPlayConfirm', {
-        card: formatCardText(this.armedCard, L),
+        card: formatCardText(this.armedCard),
       });
       return;
     }

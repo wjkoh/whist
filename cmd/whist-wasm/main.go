@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"syscall/js"
 
@@ -33,7 +34,12 @@ type apiResponse struct {
 
 var globalRNG = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 
-func handleCall(_ js.Value, args []js.Value) any {
+func handleCall(_ js.Value, args []js.Value) (out any) {
+	defer func() {
+		if r := recover(); r != nil {
+			out = encodeResp(apiResponse{OK: false, Error: fmt.Sprintf("engine panic: %v", r)})
+		}
+	}()
 	if len(args) < 1 {
 		return encodeResp(apiResponse{OK: false, Error: "missing JSON request argument"})
 	}
@@ -57,6 +63,12 @@ func handleCall(_ js.Value, args []js.Value) any {
 		return encodeStateResp(st)
 
 	case "applyPlay":
+		if req.State == nil {
+			return encodeResp(apiResponse{OK: false, Error: "state required"})
+		}
+		if req.Player < 0 || req.Player >= engine.NumPlayers {
+			return encodeResp(apiResponse{OK: false, Error: "invalid player"})
+		}
 		st, err := engine.ApplyPlay(req.State, req.Player, req.Card)
 		if err != nil {
 			return encodeResp(apiResponse{OK: false, Error: err.Error()})
@@ -70,6 +82,12 @@ func handleCall(_ js.Value, args []js.Value) any {
 		return encodeStateResp(req.State)
 
 	case "computeDecision":
+		if req.State == nil {
+			return encodeResp(apiResponse{OK: false, Error: "state required"})
+		}
+		if req.Player < 0 || req.Player >= engine.NumPlayers {
+			return encodeResp(apiResponse{OK: false, Error: "invalid player"})
+		}
 		diff := req.Difficulty
 		if diff == "" {
 			diff = engine.DifficultyMaster

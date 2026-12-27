@@ -1,4 +1,4 @@
-// Mighty — 16-Bit Chiptune-Tactile Web Audio Synthesizer (Balatro-Style Arcade Juice)
+// Whist — 16-Bit Chiptune-Tactile Web Audio Synthesizer
 
 // Tiny 1-sample silent WAV for iOS Safari audio session unlock (allows Web Audio even in Silent Mode)
 const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
@@ -67,7 +67,7 @@ class SoundEngine {
   tone(freq, dur, { type = 'square', gain = 0.05, delay = 0, endFreq = null } = {}) {
     if (this.muted) return;
     const ctx = this.unlock(false);
-    if (!ctx) return;
+    if (!ctx || ctx.state !== 'running') return;
     const t0 = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
     const g = ctx.createGain();
@@ -86,7 +86,7 @@ class SoundEngine {
   noiseBurst(dur, { cutoff = 2200, gain = 0.065, delay = 0 } = {}) {
     if (this.muted) return;
     const ctx = this.unlock(false);
-    if (!ctx) return;
+    if (!ctx || ctx.state !== 'running') return;
     const sampleRate = ctx.sampleRate;
     const len = Math.max(1, Math.floor(sampleRate * dur));
     const buf = ctx.createBuffer(1, len, sampleRate);
@@ -136,33 +136,7 @@ class SoundEngine {
     this.tone(160, 0.12, { type: 'square', gain: 0.06, endFreq: 64 });
   }
 
-  mightyChord() {
-    this.tone(110, 0.22, { type: 'triangle', gain: 0.14, endFreq: 55 });
-    this.tone(523.25, 0.45, { type: 'square', gain: 0.045, delay: 0.02 });
-    this.tone(659.25, 0.45, { type: 'square', gain: 0.04, delay: 0.06 });
-    this.tone(783.99, 0.50, { type: 'square', gain: 0.045, delay: 0.10 });
-    this.tone(1046.5, 0.62, { type: 'triangle', gain: 0.085, delay: 0.14 });
-  }
-
-  jokerShimmer() {
-    const notes = [783.99, 987.77, 1174.66, 1567.98, 1975.53];
-    notes.forEach((f, idx) => {
-      this.tone(f, 0.20, { type: 'square', gain: 0.032, delay: idx * 0.038 });
-    });
-  }
-
-  jokerCallAlert() {
-    this.tone(622.25, 0.11, { type: 'square', gain: 0.05, delay: 0 });
-    this.tone(415.30, 0.20, { type: 'square', gain: 0.055, delay: 0.10 });
-  }
-
-  friendReveal() {
-    [659.25, 783.99, 987.77, 1318.5].forEach((f, i) => {
-      this.tone(f, 0.26, { type: 'square', gain: 0.038, delay: i * 0.06 });
-    });
-  }
-
-  // Balatro ascending pixel-chip scoring combo!
+  // Ascending pixel-chip scoring combo
   scoreCombo(points = 0) {
     this.noiseBurst(0.07, { cutoff: 1600, gain: 0.045 });
     const count = Math.max(1, Math.min(points, 5));
@@ -170,10 +144,6 @@ class SoundEngine {
     for (let i = 0; i < count; i++) {
       this.tone(scale[i], 0.14, { type: 'square', gain: 0.042, delay: i * 0.065, endFreq: scale[i] * 1.05 });
     }
-  }
-
-  trickSweep() {
-    this.scoreCombo(1);
   }
 
   roundWin() {

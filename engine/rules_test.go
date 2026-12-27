@@ -98,8 +98,21 @@ func TestScoringBookHonorsGameAndRubber(t *testing.T) {
 		InitialHonors:   [2]int{4, 0},
 	}
 	res2 := scoreRound(st2)
-	if res2.GameWonBy != -1 || st2.Match.Points[0] != 4 || st2.Match.Points[1] != 1 {
+	if res2.GameWonBy != -1 || res2.HonorPoints[0] != 0 || st2.Match.Points[0] != 4 || st2.Match.Points[1] != 1 {
 		t.Fatalf("honors must not score when already at 4/5: res=%+v match=%+v", res2, st2.Match)
+	}
+
+	// Starting at 3/5, winning 1 trick point (to 4/5) + 3 honors (+2 capped to +1) MUST win the game.
+	st3 := &State{
+		Dealer:          3,
+		Match:           MatchScore{GameGoal: 5, HonorsEnabled: true, Points: [2]int{3, 0}},
+		TricksWonByTeam: [2]int{7, 6},
+		TricksWonBySeat: [4]int{4, 3, 3, 3},
+		InitialHonors:   [2]int{3, 1},
+	}
+	res3 := scoreRound(st3)
+	if res3.GameWonBy != 0 || res3.TrickPoints[0] != 1 || res3.HonorPoints[0] != 1 || res3.TotalDelta[0] != 2 {
+		t.Fatalf("honors must still score when starting below goal-1: res=%+v match=%+v", res3, st3.Match)
 	}
 }
 

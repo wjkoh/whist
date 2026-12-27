@@ -109,71 +109,15 @@ const PIXEL_SUITS = {
   ],
 };
 
-const PIXEL_KING = [
-  '.O...........O.',
-  '.OG...OOO...GO.',
-  '.OG..OGGGO..GO.',
-  '.OGG.OGGGO.GGO.',
-  '.OGGGOGGGOGGGO.',
-  '.OGGGGGGGGGGGO.',
-  '.OGGGRGBGRGGGO.',
-  '.OGGGGGGGGGGGO.',
-  '.OOOOOOOOOOOOO.',
-  '..ODDDDDDDDDO..',
-  '..OOOOOOOOOOO..',
-];
-
-const PIXEL_QUEEN = [
-  '......OOO......',
-  '.....OGGGO.....',
-  '..O..OGPGO..O..',
-  '.OGO.OGGGO.OGO.',
-  '.OGGOGGGGGOGGO.',
-  '..OGGGGGGGGGO..',
-  '..OGGOGBGOGGO..',
-  '..OGGGGGGGGGO..',
-  '..OOOOOOOOOOO..',
-  '...ODDDDDDDO...',
-  '...OOOOOOOOO...',
-];
-
-const PIXEL_JACK = [
-  '......OOO......',
-  '.....OGGGO.....',
-  '....OGGBGGO....',
-  '...OGGBBBGGO...',
-  '..OGGBBGBBGGO..',
-  '.OGGBBGGGBBGGO.',
-  '..OGGBBGBBGGO..',
-  '...OGGBBBGGO...',
-  '....OGGBGGO....',
-  '.....OGGGO.....',
-  '......OOO......',
-];
-
-const COURT_COLORS = {
-  O: '#181b24',
-  G: '#ffbe0b',
-  D: '#cc7a00',
-  R: '#fe5f55',
-  B: '#009dff',
-  P: '#2ec4b6',
-};
-
 export function suitPixelSvg(suit, sizePx) {
   const rows = PIXEL_SUITS[suit];
   if (!rows) return '';
   return pixelSvg(rows, { X: 'currentColor' }, sizePx, sizePx, 'px-suit-glyph');
 }
 
-function courtPixelSvg(rank, wPx, hPx) {
-  const rows = rank === 11 ? PIXEL_KING : rank === 10 ? PIXEL_QUEEN : PIXEL_JACK;
-  return pixelSvg(rows, COURT_COLORS, wPx, hPx, 'court-ornament');
-}
-
 export function attachCardTilt(el) {
   el.addEventListener('pointermove', (e) => {
-    if (el.classList.contains('card-illegal')) return;
+    if (e.pointerType === 'touch' || el.classList.contains('card-illegal')) return;
     const rect = el.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const px = (e.clientX - rect.left) / rect.width;
@@ -205,8 +149,9 @@ export function createCardElement(card, opts = {}) {
     illegalTooltip = '',
   } = opts;
 
-  const el = document.createElement('button');
-  el.type = 'button';
+  const interactive = size === 'hand';
+  const el = document.createElement(interactive ? 'button' : 'div');
+  if (interactive) el.type = 'button';
   el.className = `playing-card card-size-${size}`;
   el.dataset.card = String(card);
 
@@ -222,6 +167,7 @@ export function createCardElement(card, opts = {}) {
   if (isCoach) el.classList.add('card-coach');
   if (!legal) {
     el.classList.add('card-illegal');
+    if (interactive) el.setAttribute('aria-disabled', 'true');
     if (illegalTooltip) {
       el.title = illegalTooltip;
       el.dataset.reason = illegalTooltip;

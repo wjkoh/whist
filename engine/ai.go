@@ -74,6 +74,9 @@ type PlayDecision struct {
 func SelectTacticalCard(state *State, player int, belief *BeliefState, rng *rand.Rand, noise float64) Card {
 	leg := AnalyzeHandLegality(state, player)
 	moves := leg.LegalCards
+	if len(moves) == 0 {
+		return NoCard
+	}
 	if len(moves) == 1 {
 		return moves[0]
 	}
@@ -228,7 +231,7 @@ func SelectTacticalCard(state *State, player int, belief *BeliefState, rng *rand
 					// Third hand high (prefer cheapest of touching equals to save higher card)
 					sc += 26 + float64(r)*0.4
 					// Bonus if c is bottom of an equal sequence with higher card in hand
-					if ContainsCard(hand, MakeCard(c.Suit(), r+1)) {
+					if r < RankA && ContainsCard(hand, MakeCard(c.Suit(), r+1)) {
 						sc += 3.5
 					}
 				} else {
@@ -409,9 +412,13 @@ func rolloutWorldToEnd(sim *State, rng *rand.Rand) [2]int {
 		p := sim.CurrentPlayer
 		light.Viewer = p
 		light.Partner = PartnerOf(p)
+		light.RemainingSuit = rem
+		for _, hc := range sim.Hands[p] {
+			light.RemainingSuit[hc.Suit()]--
+		}
 		c := SelectTacticalCard(sim, p, &light, rng, 0)
 		light.Played[c] = true
-		light.RemainingSuit[c.Suit()]--
+		rem[c.Suit()]--
 		applyPlayInPlace(sim, p, c, false)
 	}
 	return sim.TricksWonByTeam
@@ -601,7 +608,7 @@ func annotatePlayDecision(state *State, player int, c Card, belief *BeliefState,
 	key := "coach_general"
 
 	if seatPos == 0 {
-		if c.Suit() == trump {
+		if c.Suit() == trump && belief.RemainingSuit[trump] > 0 {
 			key = "coach_lead_trump_draw"
 		} else {
 			higher := 0
@@ -615,10 +622,26 @@ func annotatePlayDecision(state *State, player int, c Card, belief *BeliefState,
 				key = "coach_lead_master"
 			} else if c.Suit() == belief.PartnerLead {
 				key = "coach_lead_return_partner"
-			} else if c.IsHonor() {
+			} else if c.IsHonor() && c.Rank() > Rank2 && ContainsCard(state.Hands[player], MakeCard(c.Suit(), c.Rank()-1)) {
 				key = "coach_lead_top_honor"
 			} else {
-				key = "coach_lead_long_suit"
+				suitLen := 0
+				ownTrumps := 0
+				for _, hc := range state.Hands[player] {
+					if hc.Suit() == c.Suit() {
+						suitLen++
+					}
+					if hc.Suit() == trump {
+						ownTrumps++
+					}
+				}
+				if suitLen >= 4 {
+					key = "coach_lead_long_suit"
+				} else if suitLen <= 2 && ownTrumps > 0 {
+					key = "coach_lead_short_suit"
+				} else {
+					key = "coach_general"
+				}
 			}
 		}
 	} else {

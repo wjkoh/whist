@@ -1,4 +1,4 @@
-// Mighty — Authentic Balatro-Style Chunky Pixelated WebGL2 Vortex with 4x4 Bayer Ordered Dithering
+// Whist — Chunky Pixelated WebGL2 Vortex with 4x4 Bayer Ordered Dithering
 // Quantizes swirling plasma to crisp integer arcade pixels, applies Bayer dithering between
 // color bands, emits square pixel confetti sparks, and layers subtle CRT scanlines.
 
@@ -210,11 +210,15 @@ export class TableGL {
     this.curC3 = [...MOOD_PALETTES.bidding.c3];
     this.curSpeed = MOOD_PALETTES.bidding.speed;
     this.curEnergy = MOOD_PALETTES.bidding.energy;
-    this.crtAmount = 0.28; // Subtle crisp arcade scanline texture by default
+    this.crtAmount = 0.0;
+    this.contextLost = false;
+    this.paused = typeof document !== 'undefined' && document.hidden;
 
     this.waves = Array.from({ length: 4 }, () => ({
       x: 0.5, y: 0.5, age: 99, style: 0, color: [1.0, 0.82, 0.24],
     }));
+    this.waveVec = new Float32Array(16);
+    this.waveCol = new Float32Array(12);
     this.nextWaveIdx = 0;
 
     this.ambient = Array.from({ length: 28 }, () => ({
@@ -249,8 +253,36 @@ export class TableGL {
     if (!this.gl) {
       this.ctx2d = this.canvas.getContext('2d');
     }
+    this._onContextLost = (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+    };
+    this._onContextRestored = () => {
+      this.contextLost = false;
+      if (this.gl) {
+        try {
+          this.setupWebGL2(this.gl);
+          this.resize();
+        } catch {
+          this.gl = null;
+          this.ctx2d = this.canvas.getContext('2d');
+        }
+      }
+    };
+    this._onVisibility = () => {
+      this.paused = document.hidden;
+      if (!this.paused && !this.rafId) {
+        this.lastTime = performance.now();
+        this.loop();
+      }
+    };
+    this.canvas.addEventListener('webglcontextlost', this._onContextLost, false);
+    this.canvas.addEventListener('webglcontextrestored', this._onContextRestored, false);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this._onVisibility);
+    }
     this.resize();
-    this.loop();
+    if (!this.paused) this.loop();
   }
 
   compileShader(gl, type, src) {
@@ -336,7 +368,7 @@ export class TableGL {
   }
 
   setCrt(enabled) {
-    this.crtAmount = enabled ? 0.90 : 0.24;
+    this.crtAmount = enabled ? 0.85 : 0.0;
   }
 
   setMood(mood, tempDurationMs = 0) {
@@ -437,7 +469,7 @@ export class TableGL {
       s.y += s.vy * dt;
     }
 
-    if (this.gl) {
+    if (this.gl && !this.contextLost) {
       this.renderWebGL2(tSec);
     } else if (this.ctx2d) {
       this.renderFallback2D();
@@ -460,8 +492,8 @@ export class TableGL {
     gl.uniform1f(this.uEnergy, this.curEnergy);
     gl.uniform1f(this.uCrt, this.crtAmount);
 
-    const waveVec = new Float32Array(16);
-    const waveCol = new Float32Array(12);
+    const waveVec = this.waveVec;
+    const waveCol = this.waveCol;
     for (let i = 0; i < 4; i++) {
       const w = this.waves[i];
       waveVec[i * 4 + 0] = w.x;
@@ -529,6 +561,10 @@ export class TableGL {
   }
 
   loop() {
+    if (this.paused) {
+      this.rafId = 0;
+      return;
+    }
     const now = performance.now();
     const dt = Math.min(0.05, (now - this.lastTime) / 1000);
     this.lastTime = now;
@@ -537,6 +573,14 @@ export class TableGL {
   }
 
   destroy() {
-    if (this.rafId) cancelAnimationFrame(this.rafId);
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    this.canvas.removeEventListener('webglcontextlost', this._onContextLost);
+    this.canvas.removeEventListener('webglcontextrestored', this._onContextRestored);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this._onVisibility);
+    }
   }
 }
