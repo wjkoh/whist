@@ -107,8 +107,27 @@ export class GuideController {
             <p>52장을 13장씩 나누고 딜러의 마지막 13번째 카드를 앞면으로 공개합니다. 그 무늬가 이번 판의 <strong>트럼프</strong>가 되며, 1트릭에 딜러가 낼 때까지 공개 상태를 유지합니다.</p>
           </div>
         </div>
-        <h3>트릭 승패 규칙</h3>
+        <h3>트릭 승패 규칙 및 카드 서열</h3>
         <p>선공 무늬가 있다면 반드시 같은 무늬를 내야 합니다. 해당 무늬가 없을 때만 <strong>트럼프로 간(러프)</strong>하거나 다른 무늬 카드를 버릴 수 있습니다. 트럼프 중 가장 높은 카드가 이기며, 트럼프가 없으면 선공 무늬의 최고 카드가 이깁니다.</p>
+        <div class="guide-box accent-gold">
+          <h4>무늬별 카드 서열 (높은 순 → 낮은 순)</h4>
+          <p><strong>J는 10보다 강합니다.</strong> 모든 무늬에서 <strong>A &gt; K &gt; Q &gt; J &gt; 10 &gt; 9 &gt; 8 &gt; 7 &gt; 6 &gt; 5 &gt; 4 &gt; 3 &gt; 2</strong> 순서이며, 상위 4장(A·K·Q·J)을 <strong>아너(Honors)</strong>라고 부릅니다.</p>
+          <div class="rank-ladder" aria-label="카드 서열 A부터 2까지">
+            <span class="rank-chip is-honor">A</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip is-honor">K</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip is-honor">Q</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip is-honor">J</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">10</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">9</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">8</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">7</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">6</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">5</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">4</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">3</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">2</span>
+          </div>
+        </div>
         <div class="guide-card-strip" id="guide-trump-strip"></div>
         <div class="guide-cta-bar">
           <span>한 판 직접 해보면 규칙과 템포가 바로 익혀집니다.</span>
@@ -128,8 +147,27 @@ export class GuideController {
             <p>Deal all 52 cards (13 each). The dealer's final card turns face-up to set the <strong>Trump suit</strong> and stays visible until the dealer plays to Trick 1.</p>
           </div>
         </div>
-        <h3>Winning a Trick</h3>
+        <h3>Winning a Trick &amp; Card Ranks</h3>
         <p>You must follow the led suit if you hold it. When void, you may ruff with a <strong>Trump</strong> or discard any card. The highest Trump wins; otherwise the highest card of the led suit wins.</p>
+        <div class="guide-box accent-gold">
+          <h4>Card Rank Order (Highest to Lowest)</h4>
+          <p><strong>J is stronger than 10.</strong> In every suit, cards rank <strong>A &gt; K &gt; Q &gt; J &gt; 10 &gt; 9 &gt; 8 &gt; 7 &gt; 6 &gt; 5 &gt; 4 &gt; 3 &gt; 2</strong>. The top four cards (A, K, Q, J) are called <strong>Honors</strong>.</p>
+          <div class="rank-ladder" aria-label="Card ranks from Ace to 2">
+            <span class="rank-chip is-honor">A</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip is-honor">K</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip is-honor">Q</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip is-honor">J</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">10</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">9</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">8</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">7</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">6</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">5</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">4</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">3</span><span class="rank-sep">&gt;</span>
+            <span class="rank-chip">2</span>
+          </div>
+        </div>
         <div class="guide-card-strip" id="guide-trump-strip"></div>
         <div class="guide-cta-bar">
           <span>Fastest way to learn: play our curated 2-minute tutorial hand.</span>

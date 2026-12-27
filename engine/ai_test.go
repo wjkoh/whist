@@ -64,3 +64,34 @@ func TestAdaptiveLevelScaling(t *testing.T) {
 		}
 	}
 }
+
+func TestDuckPrefersLowestCard(t *testing.T) {
+	// Seat 1 led Spade Ace; Seat 2 holds Spade 3 and Spade 2 (plus Hearts).
+	// When losing the trick, AI / Coach must recommend Spade 2 rather than Spade 3.
+	rng := rand.New(rand.NewPCG(99, 101))
+	st := NewRound(0, 1, MatchScore{GameGoal: 5}, rng, nil)
+	st.TrumpSuit = SuitHearts
+	st.TurnUpVisible = false
+	st.CurrentPlayer = 0
+	st.TrickLeadSuit = SuitSpades
+	st.CurrentTrick = []TrickPlay{
+		{Player: 1, Card: MakeCard(SuitSpades, RankA)},
+		{Player: 2, Card: MakeCard(SuitSpades, RankK)},
+		{Player: 3, Card: MakeCard(SuitSpades, RankQ)},
+	}
+	st.Hands[0] = []Card{
+		MakeCard(SuitSpades, Rank3),
+		MakeCard(SuitSpades, Rank2),
+		MakeCard(SuitHearts, RankA),
+		MakeCard(SuitClubs, Rank5),
+	}
+	st.Hands[1] = []Card{MakeCard(SuitDiamonds, RankA), MakeCard(SuitDiamonds, RankK), MakeCard(SuitDiamonds, RankQ)}
+	st.Hands[2] = []Card{MakeCard(SuitClubs, RankA), MakeCard(SuitClubs, RankK), MakeCard(SuitClubs, RankQ)}
+	st.Hands[3] = []Card{MakeCard(SuitHearts, RankK), MakeCard(SuitHearts, RankQ), MakeCard(SuitHearts, RankJ)}
+
+	dec := ComputeDecisionWithLevel(st, 0, DifficultyMaster, 85, rng)
+	want := MakeCard(SuitSpades, Rank2)
+	if dec.Card != want {
+		t.Fatalf("expected AI Coach to duck with lowest card %v, got %v", want, dec.Card)
+	}
+}

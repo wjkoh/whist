@@ -418,10 +418,13 @@ func rolloutWorldToEnd(sim *State, rng *rand.Rand) [2]int {
 }
 
 // pruneEquivalentMoves collapses adjacent cards of the same suit with no intervening unseen cards.
-func pruneEquivalentMoves(moves []Card, played *[DeckSize]bool) []Card {
-	if len(moves) <= 4 {
+// Keeps the lowest card of each equivalent run (e.g. 2 over 3 when ducking/discarding),
+// except when leading touching honors (J+ on seatPos == 0) where classic Whist leads the top honor.
+func pruneEquivalentMoves(state *State, moves []Card, played *[DeckSize]bool) []Card {
+	if len(moves) <= 1 {
 		return moves
 	}
+	isLead := len(state.CurrentTrick) == 0
 	sorted := make([]Card, len(moves))
 	copy(sorted, moves)
 	sort.Slice(sorted, func(i, j int) bool {
@@ -432,25 +435,63 @@ func pruneEquivalentMoves(moves []Card, played *[DeckSize]bool) []Card {
 	})
 
 	kept := make([]Card, 0, len(sorted))
-	for i, c := range sorted {
-		if i == 0 || sorted[i-1].Suit() != c.Suit() {
-			kept = append(kept, c)
-			continue
-		}
-		prev := sorted[i-1]
-		// Check if any unplayed card exists strictly between prev and c
-		unplayedBetween := false
-		for r := prev.Rank() + 1; r < c.Rank(); r++ {
-			if !played[MakeCard(c.Suit(), r)] {
-				unplayedBetween = true
+	i := 0
+	for i < len(sorted) {
+		j := i + 1
+		for j < len(sorted) && sorted[j].Suit() == sorted[i].Suit() {
+			prev := sorted[j-1]
+			cur := sorted[j]
+			unplayedBetween := false
+			for r := prev.Rank() + 1; r < cur.Rank(); r++ {
+				if !played[MakeCard(cur.Suit(), r)] {
+					unplayedBetween = true
+					break
+				}
+			}
+			if unplayedBetween {
 				break
 			}
+			j++
 		}
-		if unplayedBetween {
-			kept = append(kept, c)
+		// Run sorted[i..j-1] is strategically equivalent.
+		// Lead top of touching honors (e.g. K from K-Q-J); otherwise keep the lowest card (e.g. 2 from 3-2).
+		if isLead && j-i >= 2 && sorted[j-1].Rank() >= RankJ {
+			kept = append(kept, sorted[j-1])
+		} else {
+			kept = append(kept, sorted[i])
 		}
+		i = j
 	}
 	return kept
+}
+
+// playTiebreak provides a tiny deterministic preference (never overriding a real trick gain)
+// so exact Monte Carlo ties follow natural Whist conventions: always shed the lowest card when
+// losing a trick, win as cheaply as possible, and save trumps when discarding.
+func playTiebreak(state *State, player int, c Card) float64 {
+	trump := state.TrumpSuit
+	if len(state.CurrentTrick) == 0 {
+		// On lead, gently prefer preserving mid-high non-honors over burning them on a tie
+		return -float64(c.Rank()) * 0.02
+	}
+	hyp := make([]TrickPlay, len(state.CurrentTrick)+1)
+	copy(hyp, state.CurrentTrick)
+	hyp[len(hyp)-1] = TrickPlay{Player: player, Card: c}
+	weTake := ResolveTrickWinnerIndex(hyp, trump, state.TrickLeadSuit) == len(hyp)-1
+	if weTake {
+		// Win with the cheapest winning card (e.g. J over Q, low trump over high trump)
+		sc := -float64(c.Rank()) * 0.12
+		if c.Suit() == trump && state.TrickLeadSuit != trump {
+			sc -= 0.4
+		}
+		return sc
+	}
+	// Losing or discarding: always play the lowest possible card and preserve trumps
+	sc := -float64(c.Rank()) * 0.28
+	if c.Suit() == trump {
+		sc -= 2.5
+	}
+	return sc
 }
 
 // ChoosePlayCard selects the optimal card for player using Casual/Club/Master presets.
@@ -485,7 +526,7 @@ func ChoosePlayCardWithLevel(state *State, player int, diff Difficulty, aiLevel 
 		return annotatePlayDecision(state, player, c, &belief, -1)
 	}
 
-	candidates := pruneEquivalentMoves(leg.LegalCards, &belief.Played)
+	candidates := pruneEquivalentMoves(state, leg.LegalCards, &belief.Played)
 	if len(candidates) == 1 {
 		return annotatePlayDecision(state, player, candidates[0], &belief, -1)
 	}
@@ -538,7 +579,7 @@ func ChoosePlayCardWithLevel(state *State, player int, diff Difficulty, aiLevel 
 				totalUtil += -30.0 - float64(BookSize-myTricks+1)*10.0
 			}
 		}
-		avgUtil := totalUtil / float64(worlds)
+		avgUtil := totalUtil/float64(worlds) + playTiebreak(state, player, cand)
 		if mcJitter > 0 {
 			avgUtil += (rng.Float64() - 0.5) * mcJitter
 		}
