@@ -484,6 +484,38 @@ button,
   font-weight: 800;
   line-height: 1.1;
 }
+.mts-meta-row {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 3px;
+  border-bottom: 1.5px solid #263044;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.mts-trump {
+  color: var(--amber-bright);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.mts-ai {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--amber-bright);
+}
+.mts-ai.tier-rookie { color: var(--jade-bright); }
+.mts-ai.tier-parlor { color: var(--cyan-bright); }
+.mts-ai.tier-club   { color: var(--amber-bright); }
+.mts-ai.tier-master { color: var(--crimson-bright); }
+.mts-ai.tier-gm     { color: #b8afff; }
 .mts-side {
   display: inline-flex;
   align-items: center;
@@ -1746,22 +1778,23 @@ button,
 }
 
 @media (max-width: 640px) {
-  .hud-rail { flex-wrap: wrap; padding: 6px 7px; gap: 5px; justify-content: space-between; }
+  .hud-rail { flex-wrap: nowrap; padding: 5px 6px; gap: 4px; justify-content: space-between; align-items: center; border-bottom-width: 3px; }
   .brand-text { display: none; }
-  .hud-brand-row { order: 1; }
-  .contract-pill { order: 2; flex: 1 1 0; min-width: 0; font-size: 12px; padding: 4px 8px; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-content: center; }
-  .contract-pill .c-declarer { display: none; }
-  .contract-pill .c-giruda { font-size: 12.5px; }
-  .ai-meter-box { order: 3; padding: 4px 6px; }
-  .hud-actions { order: 4; width: 100%; justify-content: space-between; gap: 4px; }
-  .hud-util-row { gap: 4px; }
+  .hud-brand-row { flex-shrink: 0; }
+  .brand-btn { padding: 3px; border-width: 2px; box-shadow: inset 1px 1px 0 var(--chassis-hi), 0 2px 0 var(--ink-outline); }
+  .brand-mark { width: 26px; height: 26px; border-width: 2px; }
+  .brand-mark svg { width: 14px; height: 14px; }
+  .contract-pill, .ai-meter-box { display: none !important; }
+  .mts-meta-row { display: flex; }
+  .hud-actions { flex: 1 1 auto; min-width: 0; width: auto; justify-content: flex-end; gap: 3px; }
+  .hud-util-row { gap: 3px; flex-shrink: 0; }
   .hud-btn .ico, .coach-pill { display: none; }
-  .hud-btn { height: 32px; padding: 0 7px; font-size: 11px; gap: 3px; white-space: nowrap; }
-  .hud-btn-cyan, .hud-btn-indigo, .hud-btn-amber { flex: 1 1 auto; }
-  .hud-btn-icon { width: 32px; padding: 0; color: #f8fafc; background: #465169; box-shadow: inset 2px 2px 0 #667594, inset -2px -2px 0 #232a38, 0 3px 0 var(--ink-outline); }
-  .hud-btn-icon svg { width: 17px; height: 17px; }
+  .hud-btn { height: 30px; padding: 0 5px; font-size: 10.5px; gap: 2px; white-space: nowrap; border-width: 2px; box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.2), 0 2px 0 var(--ink-outline); }
+  .hud-btn-cyan, .hud-btn-indigo, .hud-btn-amber { flex: 1 1 auto; min-width: 0; }
+  .hud-btn-icon { width: 28px; padding: 0; color: #f8fafc; background: #465169; box-shadow: inset 1px 1px 0 #667594, 0 2px 0 var(--ink-outline); }
+  .hud-btn-icon svg { width: 15px; height: 15px; }
   .hud-btn-icon.is-muted { opacity: 0.45; color: #cbd5e1; }
-  .hud-btn-lang { padding: 0 7px; font-size: 11px; color: #f8fafc; background: #465169; }
+  .hud-btn-lang { padding: 0 5px; font-size: 10px; color: #f8fafc; background: #465169; }
 
   .tutorial-banner { flex-wrap: wrap; justify-content: space-between; padding: 5px 10px; gap: 5px; }
   .tutorial-banner p { order: 3; width: 100%; font-size: 11px; line-height: 1.32; }

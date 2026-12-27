@@ -247,12 +247,23 @@ async function assertNoGameplayOverlap(cdp, label) {
       const r = btn.getBoundingClientRect();
       if (r.left < -1 || r.right > vw + 1) issues.push('HUD button ' + (btn.id || btn.textContent.trim()) + ' clipped horizontally');
     }
-    // Mobile score strip must sit strictly ABOVE opponent seats when visible
+    const railEl = document.querySelector('.hud-rail');
+    if (railEl && vw <= 640) {
+      const rr = railEl.getBoundingClientRect();
+      if (rr.height > 54) issues.push('Mobile top HUD wrapped beyond a single row (' + Math.round(rr.height) + 'px)');
+    }
+    // Mobile score strip must sit strictly ABOVE opponent seats and show integrated Trump + AI level
     const mtsEl = document.getElementById('mobile-team-strip');
     if (vis(mtsEl) && seats.length > 0) {
       const mtsR = mtsEl.getBoundingClientRect();
       if (mtsR.bottom > seats[0].top + 2) {
         issues.push('mobile-team-strip must sit above opponent seat cards');
+      }
+      if (vw <= 640) {
+        const trumpEl = document.getElementById('mts-trump');
+        const aiEl = document.getElementById('mts-ai');
+        if (!vis(trumpEl) || !trumpEl.textContent.trim()) issues.push('mobile status strip missing trump suit');
+        if (!vis(aiEl) || !aiEl.textContent.trim()) issues.push('mobile status strip missing AI level');
       }
     }
     // Seats vs Seats + equal height
