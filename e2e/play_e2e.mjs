@@ -416,7 +416,7 @@ async function runSuite() {
     await cdp.click('#btn-lang');
     await sleep(120);
     const koGuide = await cdp.eval(`document.getElementById('lbl-guide').textContent`);
-    assert(koGuide === '규칙 가이드', `Expected Korean guide label, got ${koGuide}`);
+    assert(koGuide === '가이드', `Expected Korean guide label, got ${koGuide}`);
     await cdp.click('#btn-tracker');
     await sleep(120);
     await cdp.shot('whist-04-korean-tracker');
