@@ -4,7 +4,7 @@ Created: Sunday, December 27, 2026, 12:45 AM PST
 
 An open-source web edition of **Classic Partnership Whist**, powered by a zero-dependency Go rules and PIMC AI engine compiled to WebAssembly.
 
-Play online at **[wjkoh.com/whist](https://wjkoh.com/whist/)**. Companion project to **[Mighty](https://wjkoh.com/mighty/)**.
+Play online at **[whist.wjkoh.com](https://whist.wjkoh.com/)**. Companion project to **[Mighty](https://mighty.wjkoh.com/)**.
 
 ## Highlights
 
