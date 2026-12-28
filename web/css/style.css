@@ -511,11 +511,12 @@ button,
   flex-shrink: 0;
   color: var(--amber-bright);
 }
-.mts-ai.tier-rookie { color: var(--jade-bright); }
-.mts-ai.tier-parlor { color: var(--cyan-bright); }
-.mts-ai.tier-club   { color: var(--amber-bright); }
-.mts-ai.tier-master { color: var(--crimson-bright); }
-.mts-ai.tier-gm     { color: #b8afff; }
+.mts-ai.tier-bronze   { color: #e29b6b; }
+.mts-ai.tier-silver   { color: #d7e2f2; }
+.mts-ai.tier-gold     { color: var(--amber-bright); }
+.mts-ai.tier-platinum { color: var(--jade-bright); }
+.mts-ai.tier-diamond  { color: var(--cyan-bright); }
+.mts-ai.tier-master   { color: #c4a8ff; }
 .mts-side {
   display: inline-flex;
   align-items: center;
@@ -655,17 +656,19 @@ button,
   border: 1px solid #262f42;
 }
 
-.ai-meter-box.tier-rookie .ai-meter-lvl      { color: var(--jade-bright); }
-.ai-meter-box.tier-parlor .ai-meter-lvl      { color: var(--cyan-bright); }
-.ai-meter-box.tier-club .ai-meter-lvl        { color: var(--amber-bright); }
-.ai-meter-box.tier-master .ai-meter-lvl      { color: var(--crimson-bright); }
-.ai-meter-box.tier-gm .ai-meter-lvl          { color: #b8afff; }
+.ai-meter-box.tier-bronze .ai-meter-lvl   { color: #e29b6b; }
+.ai-meter-box.tier-silver .ai-meter-lvl   { color: #d7e2f2; }
+.ai-meter-box.tier-gold .ai-meter-lvl     { color: var(--amber-bright); }
+.ai-meter-box.tier-platinum .ai-meter-lvl { color: var(--jade-bright); }
+.ai-meter-box.tier-diamond .ai-meter-lvl  { color: var(--cyan-bright); }
+.ai-meter-box.tier-master .ai-meter-lvl   { color: #c4a8ff; }
 
-.ai-meter-box.tier-rookie .ai-seg.is-on { background: var(--jade-bright); border-color: var(--jade-lip); }
-.ai-meter-box.tier-parlor .ai-seg.is-on { background: var(--cyan-bright); border-color: var(--cyan-lip); }
-.ai-meter-box.tier-club .ai-seg.is-on   { background: var(--amber-bright); border-color: var(--amber-lip); }
-.ai-meter-box.tier-master .ai-seg.is-on { background: var(--crimson-bright); border-color: var(--crimson-lip); }
-.ai-meter-box.tier-gm .ai-seg.is-on     { background: #9b87ff; border-color: var(--indigo-lip); }
+.ai-meter-box.tier-bronze .ai-seg.is-on   { background: #d98c5f; border-color: #8f4f28; }
+.ai-meter-box.tier-silver .ai-seg.is-on   { background: #cbd5e1; border-color: #7c8ca3; }
+.ai-meter-box.tier-gold .ai-seg.is-on     { background: var(--amber-bright); border-color: var(--amber-lip); }
+.ai-meter-box.tier-platinum .ai-seg.is-on { background: var(--jade-bright); border-color: var(--jade-lip); }
+.ai-meter-box.tier-diamond .ai-seg.is-on  { background: var(--cyan-bright); border-color: var(--cyan-lip); }
+.ai-meter-box.tier-master .ai-seg.is-on   { background: #a88bff; border-color: var(--indigo-lip); }
 
 /* Action Keys */
 .hud-actions { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
@@ -1011,11 +1014,12 @@ button,
   height: 100%;
   transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.ai-adapt-fill.tier-rookie { background: var(--jade-bright); }
-.ai-adapt-fill.tier-parlor { background: var(--cyan-bright); }
-.ai-adapt-fill.tier-club   { background: var(--amber-bright); }
-.ai-adapt-fill.tier-master { background: var(--crimson-bright); }
-.ai-adapt-fill.tier-gm     { background: #9b87ff; }
+.ai-adapt-fill.tier-bronze   { background: #d98c5f; }
+.ai-adapt-fill.tier-silver   { background: #cbd5e1; }
+.ai-adapt-fill.tier-gold     { background: var(--amber-bright); }
+.ai-adapt-fill.tier-platinum { background: var(--jade-bright); }
+.ai-adapt-fill.tier-diamond  { background: var(--cyan-bright); }
+.ai-adapt-fill.tier-master   { background: #a88bff; }
 
 .ai-adapt-grid {
   position: absolute;

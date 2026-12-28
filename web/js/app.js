@@ -1,17 +1,17 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261227w';
-import { sound } from './audio/sound.js?v=20261227w';
-import { bgm } from './audio/bgm.js?v=20261227w';
+import { TableGL } from './webgl/table-gl.js?v=20261227x';
+import { sound } from './audio/sound.js?v=20261227x';
+import { bgm } from './audio/bgm.js?v=20261227x';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261227w';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227w';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227w';
+} from './ui/cards-svg.js?v=20261227x';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261227x';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261227x';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -36,7 +36,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261227w');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261227x');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -1159,11 +1159,12 @@ class WhistApp {
   }
 
   getAiTier(level) {
-    if (level < 25) return { key: 'tierRookie', cls: 'tier-rookie', rank: 0 };
-    if (level < 50) return { key: 'tierParlor', cls: 'tier-parlor', rank: 1 };
-    if (level < 75) return { key: 'tierClub', cls: 'tier-club', rank: 2 };
-    if (level < 90) return { key: 'tierMaster', cls: 'tier-master', rank: 3 };
-    return { key: 'tierGrandmaster', cls: 'tier-gm', rank: 4 };
+    if (level < 20) return { key: 'tierBronze', cls: 'tier-bronze', rank: 0 };
+    if (level < 40) return { key: 'tierSilver', cls: 'tier-silver', rank: 1 };
+    if (level < 55) return { key: 'tierGold', cls: 'tier-gold', rank: 2 };
+    if (level < 70) return { key: 'tierPlatinum', cls: 'tier-platinum', rank: 3 };
+    if (level < 85) return { key: 'tierDiamond', cls: 'tier-diamond', rank: 4 };
+    return { key: 'tierMaster', cls: 'tier-master', rank: 5 };
   }
 
   // ==================== ROUND END SUMMARY ====================
