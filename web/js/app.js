@@ -1,18 +1,18 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261228d';
-import { sound } from './audio/sound.js?v=20261228d';
-import { bgm } from './audio/bgm.js?v=20261228d';
+import { TableGL } from './webgl/table-gl.js?v=20261228e';
+import { sound } from './audio/sound.js?v=20261228e';
+import { bgm } from './audio/bgm.js?v=20261228e';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261228d';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228d';
-import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228d';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228d';
+} from './ui/cards-svg.js?v=20261228e';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228e';
+import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228e';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228e';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -1352,10 +1352,11 @@ class WhistApp {
     const m = this.state.match;
 
     let specialBanner = '';
-    if (res.rubberWonBy === 0) specialBanner = `<div class="mult-tag">${t(L, 'resultRubberBannerUs')}</div>`;
-    else if (res.rubberWonBy === 1) specialBanner = `<div class="mult-tag tag-danger">${t(L, 'resultRubberBannerThem')}</div>`;
-    else if (res.gameWonBy === 0) specialBanner = `<div class="mult-tag">${t(L, 'resultGameBannerUs')}</div>`;
-    else if (res.gameWonBy === 1) specialBanner = `<div class="mult-tag tag-danger">${t(L, 'resultGameBannerThem')}</div>`;
+    if (res.gameWonBy === 0) {
+      specialBanner = `<div class="mult-tag">${t(L, 'resultGameBannerUs', { usG: m.games[0], themG: m.games[1] })}</div>`;
+    } else if (res.gameWonBy === 1) {
+      specialBanner = `<div class="mult-tag tag-danger">${t(L, 'resultGameBannerThem', { usG: m.games[0], themG: m.games[1] })}</div>`;
+    }
 
     const honorsLine = res.honorsEnabled
       ? `<div class="result-breakdown">${t(L, 'resultHonorsLine', {
@@ -1463,9 +1464,24 @@ class WhistApp {
         </div>
       `;
     } else {
+      const heroWon = res.gameWonBy >= 0 ? res.gameWonBy === 0 : res.winningTeam === 0;
+      const heroTitle =
+        res.gameWonBy === 0
+          ? t(L, 'resultSetWonUs')
+          : res.gameWonBy === 1
+            ? t(L, 'resultSetWonThem')
+            : res.winningTeam === 0
+              ? t(L, 'resultUsWon')
+              : t(L, 'resultThemWon');
+      const nextBtnLabel = this.tutorialMode
+        ? t(L, 'btnQuickPlay')
+        : res.gameWonBy >= 0
+          ? t(L, 'btnNextSet')
+          : t(L, 'btnNextRound');
+
       card.innerHTML = `
-        <div class="result-hero ${res.winningTeam === 0 ? 'won' : 'lost'}">
-          <h2>${res.winningTeam === 0 ? t(L, 'resultUsWon') : t(L, 'resultThemWon')}</h2>
+        <div class="result-hero ${heroWon ? 'won' : 'lost'}">
+          <h2>${heroTitle}</h2>
           ${specialBanner ? `<div class="result-tags">${specialBanner}</div>` : ''}
           <div class="result-score-grid">
             <div class="result-score-tile is-us ${res.winningTeam === 0 ? 'is-winner' : ''}">
@@ -1518,9 +1534,7 @@ class WhistApp {
         ${this.buildAiAdaptCardHtml(L)}
 
         <div class="panel-actions result-actions">
-          <button type="button" id="btn-next-round" class="btn btn-gold">${
-            this.tutorialMode ? t(L, 'btnQuickPlay') : t(L, 'btnNextRound')
-          }</button>
+          <button type="button" id="btn-next-round" class="btn btn-gold">${nextBtnLabel}</button>
           <button type="button" id="btn-res-guide" class="btn btn-secondary">${t(L, 'btnGuide')}</button>
         </div>
       `;
@@ -1676,7 +1690,10 @@ class WhistApp {
   getMatchGoalNote(m, L) {
     const need = Math.max(1, (m.gameGoal || 5) - m.points[0]);
     const s = need === 1 ? '' : 's';
-    if (m.games[0] >= 1) return t(L, 'matchRoadRubberPoint', { need, s });
+    if (m.games[0] >= 1) {
+      if (need <= 2) return t(L, 'matchRoadRubberPoint', { need, s });
+      return t(L, 'matchRoadOneSetAway', { need });
+    }
     if (m.points[0] > 0 || m.points[1] > 0 || m.games[1] > 0) {
       return t(L, 'matchRoadGoalUs', { need, s });
     }
