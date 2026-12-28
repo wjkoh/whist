@@ -541,4 +541,33 @@ func TestPartnerSignalsAndDucking(t *testing.T) {
 	if decDuck.ReasonKey != "coach_duck_control" {
 		t.Fatalf("expected coach_duck_control when ducking A♠ in 3rd seat, got %q", decDuck.ReasonKey)
 	}
+
+	// 4. Tiebreak & Coach explanation when partner leads a master Queen and South holds A-K-9.
+	stPartnerQ := &State{
+		Phase:         PhasePlaying,
+		CurrentPlayer: 0,
+		Dealer:        3,
+		TrumpSuit:     SuitHearts,
+		TrickNumber:   6,
+		TrickLeadSuit: SuitSpades,
+		CurrentTrick: []TrickPlay{
+			{Player: 2, Card: MakeCard(SuitSpades, RankQ)}, // Partner Mina led ♠Q
+			{Player: 3, Card: MakeCard(SuitSpades, Rank2)}, // Taehyun followed ♠2
+		},
+	}
+	stPartnerQ.Hands[0] = []Card{
+		MakeCard(SuitSpades, RankA),
+		MakeCard(SuitSpades, RankK),
+		MakeCard(SuitSpades, Rank9),
+	}
+	tbLow := playTiebreak(stPartnerQ, 0, MakeCard(SuitSpades, Rank9))
+	tbOvertake := playTiebreak(stPartnerQ, 0, MakeCard(SuitSpades, RankK))
+	if tbLow <= tbOvertake {
+		t.Fatalf("playTiebreak must prefer playing low ♠9 (%.2f) over overtaking partner's ♠Q with ♠K (%.2f)", tbLow, tbOvertake)
+	}
+	bPQ := BuildBelief(stPartnerQ, 0)
+	decOvertake := annotatePlayDecision(stPartnerQ, 0, MakeCard(SuitSpades, RankK), &bPQ, 100)
+	if decOvertake.ReasonKey != "coach_overtake_partner" {
+		t.Fatalf("expected coach_overtake_partner when overtaking partner's card, got %q", decOvertake.ReasonKey)
+	}
 }

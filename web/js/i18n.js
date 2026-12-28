@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261228a';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261228b';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -80,11 +80,12 @@ export const STRINGS = {
     roleDealer: 'Dealer',
     tricksWonTooltip: '{n} tricks won',
     tricksWonTooltipOne: '1 trick won',
-    matchRoadCompact: '{goal}pt→G · 2G🏆',
+    matchRoadCompact: '{goal} pts = Game · 2G = Rubber',
     matchRoadGoalUs: 'Need {need} pt{s} for Game · 2 Games = Rubber',
     matchRoadRubberPoint: 'Match Point! {need} more pt{s} wins Rubber',
     matchRoadRule: '{goal} pts = 1 Game · First to 2 Games wins Rubber',
-    matchGamesRubbersShort: '{g}G {r}R',
+    matchPtsRatio: '{cur}/{goal} pts',
+    matchGamesRatio: '{g}/2 G',
 
     // Banners & Hints
     bannerTurnUp: '{dealer} turned up {card} · {suit} is trump',
@@ -107,6 +108,10 @@ export const STRINGS = {
     // Round Summary Modal
     resultUsWon: 'Your Team Wins the Hand!',
     resultThemWon: 'Opponents Win the Hand',
+    resultTricksCount: '{n} tricks',
+    resultTricksOverBook: '{tr} − 6 book = +{pts} pts',
+    resultTricksHonorsOnly: 'Honors +{pts} pts',
+    resultTricksUnderBook: '6 book needed (+0 pts)',
     resultGameBannerUs: 'GAME WON (+1 Game)',
     resultGameBannerThem: 'OPPONENTS WON THE GAME',
     resultRubberBannerUs: 'RUBBER WON (2 Games)',
@@ -165,6 +170,7 @@ export const STRINGS = {
     coach_lead_long_suit: 'Lead {card}: Build your longest suit.',
     coach_lead_short_suit: 'Lead {card}: Open a short suit to set up ruffs.',
     coach_ruff: 'Ruff with {card}: Void in led suit.',
+    coach_overtake_partner: 'Play {card}: Overtake partner to take the lead.',
     coach_fourth_win_cheap: 'Play {card}: Win cheaply in 4th seat.',
     coach_third_high: 'Play {card}: Play high in 3rd seat to force out top cards.',
     coach_win_trick: 'Play {card}: Take the trick.',
@@ -247,11 +253,12 @@ export const STRINGS = {
     roleDealer: '딜러',
     tricksWonTooltip: '{n}트릭 획득',
     tricksWonTooltipOne: '1트릭 획득',
-    matchRoadCompact: '{goal}점→게임 · 2게임🏆',
+    matchRoadCompact: '{goal}점 = 1게임 · 2게임 = 러버',
     matchRoadGoalUs: '게임까지 {need}점 · 2게임 선승 = 러버',
     matchRoadRubberPoint: '매치 포인트! {need}점 더 얻으면 러버 우승',
     matchRoadRule: '{goal}점 = 1게임 · 먼저 2게임 따면 러버 우승',
-    matchGamesRubbersShort: '{g}게임 {r}러버',
+    matchPtsRatio: '{cur}/{goal}점',
+    matchGamesRatio: '{g}/2게임',
 
     // Banners & Hints
     bannerTurnUp: '{dealer} 공개 카드 {card} · 트럼프 {suit}',
@@ -274,6 +281,10 @@ export const STRINGS = {
     // Round Summary Modal
     resultUsWon: '우리 팀 승리!',
     resultThemWon: '상대 팀 승리',
+    resultTricksCount: '{n}트릭',
+    resultTricksOverBook: '{tr} − 6(북) = +{pts}점',
+    resultTricksHonorsOnly: '아너 +{pts}점',
+    resultTricksUnderBook: '6트릭 미만 (+0점)',
     resultGameBannerUs: '게임 승리 (+1게임)',
     resultGameBannerThem: '상대 팀 게임 승리',
     resultRubberBannerUs: '러버 승리 (2게임)',
@@ -332,6 +343,7 @@ export const STRINGS = {
     coach_lead_long_suit: '{card} 선공: 가장 긴 무늬로 공략합니다.',
     coach_lead_short_suit: '{card} 선공: 짧은 무늬를 비워 트럼프 제압 기회를 만듭니다.',
     coach_ruff: '{card} 러프: 선공 무늬가 없어 트럼프로 땁니다.',
+    coach_overtake_partner: '{card} 내기: 파트너 카드를 넘겨받아 선공권을 잡습니다.',
     coach_fourth_win_cheap: '{card} 내기: 마지막 순서라 이길 수 있는 가장 낮은 카드로 땁니다.',
     coach_third_high: '{card} 내기: 세 번째 순서는 높은 카드로 압박합니다.',
     coach_win_trick: '{card} 내기: 이 트릭을 가져옵니다.',

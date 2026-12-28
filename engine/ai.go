@@ -589,6 +589,25 @@ func playTiebreak(state *State, player int, c Card) float64 {
 	copy(hyp, state.CurrentTrick)
 	hyp[len(hyp)-1] = TrickPlay{Player: player, Card: c}
 	weTake := ResolveTrickWinnerIndex(hyp, trump, state.TrickLeadSuit) == len(hyp)-1
+	curWinIdx := ResolveTrickWinnerIndex(state.CurrentTrick, trump, state.TrickLeadSuit)
+	partnerWinning := state.CurrentTrick[curWinIdx].Player == PartnerOf(player)
+
+	if partnerWinning {
+		if weTake {
+			// On a tie, avoid unnecessarily overtaking partner's already-winning card
+			sc := -2.0 - float64(c.Rank())*0.15
+			if c.Suit() == trump && state.TrickLeadSuit != trump {
+				sc -= 2.5
+			}
+			return sc
+		}
+		// Partner is winning: play the lowest card and keep trumps
+		sc := -float64(c.Rank()) * 0.12
+		if c.Suit() == trump && state.TrickLeadSuit != trump {
+			sc -= 2.5
+		}
+		return sc
+	}
 	if weTake {
 		// Win with the cheapest winning card (e.g. J over Q, low trump over high trump)
 		sc := -float64(c.Rank()) * 0.12
@@ -774,7 +793,9 @@ func annotatePlayDecision(state *State, player int, c Card, belief *BeliefState,
 		if weTake {
 			if c.Suit() == trump && state.TrickLeadSuit != trump {
 				key = "coach_ruff"
-			} else if seatPos == 3 && !partnerWinning {
+			} else if partnerWinning {
+				key = "coach_overtake_partner"
+			} else if seatPos == 3 {
 				key = "coach_fourth_win_cheap"
 			} else if seatPos == 2 && (c.IsHonor() || c == suitHigh) {
 				key = "coach_third_high"

@@ -570,38 +570,62 @@ button,
 /* Result Modal Multi-Round Victory Road Box */
 .result-road-box {
   margin-top: 8px;
-  padding: 6px 10px;
+  padding: 8px 10px;
   background: #141925;
   border: 2px solid #2c364d;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
-.result-road-bars {
+.rrb-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+  padding-bottom: 4px;
+  border-bottom: 1.5px solid #263044;
 }
-.rrb-side {
+.rrb-rule {
+  color: var(--amber-bright);
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+.rrb-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: 1;
+  gap: 7px;
+  font-size: 11px;
 }
-.rrb-right { justify-content: flex-end; }
+.rrb-team {
+  min-width: 36px;
+  text-align: left;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+.rrb-team.is-us { color: var(--jade-bright); }
+.rrb-team.is-them { color: var(--crimson-bright); }
 .rrb-pips {
   display: flex;
   gap: 2px;
-  flex: 1;
-  max-width: 90px;
+  flex: 1 1 0;
+  min-width: 48px;
 }
-.rrb-pips .goal-pip { height: 6px; }
-.mts-road-lbl {
-  font-size: 9px;
+.rrb-pips .goal-pip { height: 7px; }
+.rrb-stat {
+  font-size: 10.5px;
   font-weight: 700;
-  color: var(--amber-bright);
+  color: var(--ink);
   white-space: nowrap;
+}
+.rrb-div {
+  width: 1.5px;
+  height: 12px;
+  background: #334059;
   flex-shrink: 0;
 }
 .result-road-note {
@@ -609,6 +633,7 @@ button,
   font-weight: 700;
   color: var(--amber-bright);
   text-align: center;
+  padding-top: 2px;
 }
 
 /* Live AI Intelligence Meter */
@@ -1653,7 +1678,7 @@ button,
 .result-score-tile.is-us.is-winner { border-color: var(--jade); }
 .result-score-tile.is-them.is-winner { border-color: var(--crimson); }
 .rst-label { font-size: 11px; font-weight: 700; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
-.rst-num { font-size: 28px; line-height: 1.05; text-shadow: 2px 2px 0 var(--ink-outline); }
+.rst-num { font-size: 21px; line-height: 1.15; text-shadow: 2px 2px 0 var(--ink-outline); }
 .result-score-tile.is-us .rst-num { color: var(--jade-bright); }
 .result-score-tile.is-them .rst-num { color: var(--crimson-bright); }
 .rst-sub { font-size: 11.5px; color: var(--ink-muted); }
