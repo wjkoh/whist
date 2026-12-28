@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227v';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227w';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -157,9 +157,11 @@ export const STRINGS = {
     coachTitle: 'AI Coach',
     coachWinChance: 'Win {pct}%',
     coach_forced: 'Play {card}: Only legal card.',
+    coach_lead_answer_trump_call: 'Lead {card}: Answer partner’s high-low trump signal.',
     coach_lead_trump_draw: 'Lead {card}: Draw enemy trumps.',
     coach_lead_master: 'Lead {card}: Cash the highest remaining card.',
     coach_lead_return_partner: 'Lead {card}: Return partner’s suit.',
+    coach_lead_partner_signal: 'Lead {card}: Partner signaled strength in {suit}.',
     coach_lead_top_honor: 'Lead {card}: Top of touching honors.',
     coach_lead_long_suit: 'Lead {card}: Build your longest suit.',
     coach_lead_short_suit: 'Lead {card}: Open a short suit to set up ruffs.',
@@ -168,6 +170,7 @@ export const STRINGS = {
     coach_third_high: 'Play {card}: Play high in 3rd seat to force out top cards.',
     coach_win_trick: 'Play {card}: Take the trick.',
     coach_partner_winning: 'Play {card}: Partner is winning; play low.',
+    coach_duck_control: 'Duck with {card}: Hold back your top winner to keep suit control.',
     coach_second_low: 'Play {card}: Play low in 2nd seat to save high cards.',
     coach_follow_low: 'Play {card}: Follow low; opponents control this trick.',
     coach_discard: 'Discard {card}: Drop a low off-suit card.',
@@ -322,9 +325,11 @@ export const STRINGS = {
     coachTitle: 'AI 코치',
     coachWinChance: '승률 {pct}%',
     coach_forced: '{card} 내기: 낼 수 있는 유일한 카드입니다.',
+    coach_lead_answer_trump_call: '{card} 선공: 파트너의 하이-로우 트럼프 신호에 응답합니다.',
     coach_lead_trump_draw: '{card} 선공: 상대 트럼프를 먼저 뺍니다.',
     coach_lead_master: '{card} 선공: 남은 최고 카드로 확실히 땁니다.',
     coach_lead_return_partner: '{card} 선공: 파트너 무늬로 돌려줍니다.',
+    coach_lead_partner_signal: '{card} 선공: 파트너가 강세를 알린 {suit} 무늬로 엽니다.',
     coach_lead_top_honor: '{card} 선공: 연속된 높은 카드 중 최상위 카드로 압박합니다.',
     coach_lead_long_suit: '{card} 선공: 가장 긴 무늬로 공략합니다.',
     coach_lead_short_suit: '{card} 선공: 짧은 무늬를 비워 트럼프 제압 기회를 만듭니다.',
@@ -333,6 +338,7 @@ export const STRINGS = {
     coach_third_high: '{card} 내기: 세 번째 순서는 높은 카드로 압박합니다.',
     coach_win_trick: '{card} 내기: 이 트릭을 가져옵니다.',
     coach_partner_winning: '{card} 내기: 파트너가 이기는 중이라 낮은 카드를 냅니다.',
+    coach_duck_control: '{card} 덕킹: 최상위 카드를 아껴 무늬 주도권을 유지합니다.',
     coach_second_low: '{card} 내기: 두 번째 순서에서는 낮게 내어 높은 카드를 아낍니다.',
     coach_follow_low: '{card} 내기: 이길 수 없어 낮은 카드를 냅니다.',
     coach_discard: '{card} 버리기: 쓸모없는 낮은 카드를 버립니다.',

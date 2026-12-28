@@ -8,8 +8,8 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js?v=20261227v';
-import { t } from '../i18n.js?v=20261227v';
+} from './cards-svg.js?v=20261227w';
+import { t } from '../i18n.js?v=20261227w';
 
 const GUIDE_TABS = {
   en: [
@@ -251,7 +251,7 @@ export class GuideController {
     wrap.className = 'guide-section';
     wrap.innerHTML = isKo
       ? `
-        <h3>정통 휘스트 5대 기본 원칙</h3>
+        <h3>정통 휘스트 6대 기본 원칙</h3>
         <div class="tactics-list">
           <div class="tactic-card">
             <h4>1. 세컨드 핸드 로우 &amp; 아너 커버</h4>
@@ -273,10 +273,14 @@ export class GuideController {
             <h4>5. 딜러의 공개 카드와 트럼프 장수를 기억하세요</h4>
             <p>1트릭에 공개된 딜러의 트럼프 카드는 나올 때까지 딜러 손에 있습니다. 상대가 특정 무늬를 못 따라 냈다면 빈 무늬(보이드)이므로 그 무늬 선공을 피하세요.</p>
           </div>
+          <div class="tactic-card">
+            <h4>6. 파트너 신호(하이-로우)와 전략적 덕킹</h4>
+            <p>일반 무늬를 낮게 따라 낼 때 높은 숫자 다음 낮은 숫자(예: 6 다음 3)를 순서대로 내면 파트너에게 트럼프 선공을 요청하는 신호입니다. 반대로 버릴 때 2~6은 약세, 7~10은 강세를 뜻하며, A 같은 최상위 카드를 일부러 아껴 넘기는 덕킹(양보)으로 주도권을 지킬 수 있습니다.</p>
+          </div>
         </div>
       `
       : `
-        <h3>Five Classic Whist Principles</h3>
+        <h3>Six Classic Whist Principles</h3>
         <div class="tactics-list">
           <div class="tactic-card">
             <h4>1. Second Hand Low &amp; Cover an Honor</h4>
@@ -298,6 +302,10 @@ export class GuideController {
             <h4>5. Track the Turn-Up Card &amp; Voids</h4>
             <p>Everyone sees the dealer’s turned-up trump on Trick 1. Track when it falls, count remaining trumps, and avoid leading suits where an opponent already showed void.</p>
           </div>
+          <div class="tactic-card">
+            <h4>6. Partner Signals (High-Low Echo) &amp; Ducking</h4>
+            <p>Following a plain suit high-then-low with spot cards (e.g. 6 then 3) is the classic “Peter” calling for partner to lead trumps. Discarding 2–6 warns of weakness while 7–10 hints strength, and strategically ducking an Ace preserves late-hand suit control.</p>
+          </div>
         </div>
       `;
     this.bodyEl.appendChild(wrap);
@@ -314,6 +322,8 @@ export class GuideController {
       ['Honors', '아너', isKo ? '트럼프 A, K, Q, J (선택 규칙 +2 / +4점)' : 'Trump A, K, Q, J (optional +2 or +4 bonus)'],
       ['Rubber', '러버', isKo ? '목표 점수 게임을 먼저 2번 이기는 매치 단위' : 'Best-of-three match (first to win 2 Games)'],
       ['Eldest Hand', '첫 선공', isKo ? '딜러 왼쪽에서 1트릭을 여는 플레이어' : 'Player to the dealer’s left who leads Trick 1'],
+      ['Peter / Echo', '하이-로우 신호', isKo ? '일반 무늬에 높은 숫자 다음 낮은 숫자로 트럼프 요청' : 'High-then-low plain follow signaling partner to lead trumps'],
+      ['Duck', '덕킹 (양보)', isKo ? '최상위 카드를 아끼고 낮게 내어 주도권을 유지하는 수' : 'Intentionally losing a trick to preserve a high winner or control'],
     ];
     const wrap = document.createElement('div');
     wrap.className = 'guide-section';

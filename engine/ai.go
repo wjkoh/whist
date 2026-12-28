@@ -125,7 +125,16 @@ func SelectTacticalCard(state *State, player int, belief *BeliefState, rng *rand
 			scLen := len(suitCards[s])
 
 			if s == trump {
-				if ownTrumps >= 5 && unseenTrumps > 0 {
+				if belief.TrumpCall[partner] && unseenTrumps > 0 {
+					// Answer partner's high-low trump call (The Peter): lead highest of 2-3 trumps, or low/master of 4+.
+					if ownTrumps <= 3 && suitCards[s][0] == c {
+						sc += 28
+					} else if isMaster(c) {
+						sc += 27
+					} else {
+						sc += 23 - float64(r)*0.2
+					}
+				} else if ownTrumps >= 5 && unseenTrumps > 0 {
 					// Draw enemy trumps aggressively when holding 5+ trumps
 					if isMaster(c) {
 						sc += 26
@@ -190,6 +199,11 @@ func SelectTacticalCard(state *State, player int, belief *BeliefState, rng *rand
 				if enemyVoid && unseenTrumps > 0 {
 					sc -= 14
 				}
+				if belief.StrongDiscard[partner][s] && !(enemyVoid && unseenTrumps > 0) {
+					sc += 12
+				} else if belief.WeakDiscard[partner][s] && !isMaster(c) {
+					sc -= 6
+				}
 			}
 
 			if noise > 0 {
@@ -244,6 +258,23 @@ func SelectTacticalCard(state *State, player int, belief *BeliefState, rng *rand
 		}
 	}
 
+	// Classic Whist high-low trump echo ("The Peter"): when following low in a plain suit with 5+ trumps
+	// and at least two low spot cards, drop the second-lowest first so the next follow completes a high-low call.
+	peterCard := NoCard
+	if canFollow && leadSuit != trump && ownTrumps >= 5 && unseenTrumps > 0 &&
+		!belief.TrumpCall[player] && !belief.PeterStarted[player][leadSuit] {
+		var lowSpots []Card
+		for _, mc := range moves {
+			if mc.Rank() <= Rank8 {
+				lowSpots = append(lowSpots, mc)
+			}
+		}
+		if len(lowSpots) >= 2 {
+			sort.Slice(lowSpots, func(i, j int) bool { return lowSpots[i].Rank() < lowSpots[j].Rank() })
+			peterCard = lowSpots[1]
+		}
+	}
+
 	for _, c := range moves {
 		hyp[len(hyp)-1] = TrickPlay{Player: player, Card: c}
 		weTake := ResolveTrickWinnerIndex(hyp, trump, leadSuit) == len(hyp)-1
@@ -284,6 +315,10 @@ func SelectTacticalCard(state *State, player int, belief *BeliefState, rng *rand
 				} else {
 					sc += 14 - float64(r)*1.0
 				}
+			}
+			// Prefer starting a high-low Peter signal when following low with 5+ trumps
+			if peterCard != NoCard && c == peterCard && !weTake {
+				sc += 4.5
 			}
 		} else {
 			// VOID IN LED SUIT: ruff with low trump or discard worthless card from weak plain suit
@@ -457,11 +492,16 @@ func rolloutWorldToEnd(sim *State, rng *rand.Rand) [2]int {
 	}
 
 	var light BeliefState
+	initBelief := BuildBelief(sim, sim.CurrentPlayer)
 	light.Trump = sim.TrumpSuit
 	light.Dealer = sim.Dealer
 	light.KnownDealerC = NoCard
 	light.Played = played
 	light.Voids = voids
+	light.TrumpCall = initBelief.TrumpCall
+	light.WeakDiscard = initBelief.WeakDiscard
+	light.StrongDiscard = initBelief.StrongDiscard
+	light.PeterStarted = initBelief.PeterStarted
 
 	for sim.Phase == PhasePlaying {
 		p := sim.CurrentPlayer
@@ -692,7 +732,9 @@ func annotatePlayDecision(state *State, player int, c Card, belief *BeliefState,
 	}
 
 	if seatPos == 0 {
-		if c.Suit() == trump && ownTrumps >= 4 && belief.RemainingSuit[trump] > 0 {
+		if c.Suit() == trump && belief.TrumpCall[partner] && belief.RemainingSuit[trump] > 0 {
+			key = "coach_lead_answer_trump_call"
+		} else if c.Suit() == trump && ownTrumps >= 4 && belief.RemainingSuit[trump] > 0 {
 			key = "coach_lead_trump_draw"
 		} else {
 			higher := 0
@@ -709,6 +751,8 @@ func annotatePlayDecision(state *State, player int, c Card, belief *BeliefState,
 				key = "coach_lead_master"
 			} else if c.Suit() == belief.PartnerLead {
 				key = "coach_lead_return_partner"
+			} else if belief.StrongDiscard[partner][c.Suit()] {
+				key = "coach_lead_partner_signal"
 			} else if isTopOfTouching {
 				key = "coach_lead_top_honor"
 			} else if suitLen >= 4 {
@@ -740,7 +784,20 @@ func annotatePlayDecision(state *State, player int, c Card, belief *BeliefState,
 		} else if partnerWinning {
 			key = "coach_partner_winning"
 		} else if c.Suit() == state.TrickLeadSuit {
-			if seatPos == 1 && (c.Rank() <= Rank8 || c == suitLow) {
+			// Detect strategic ducking: deliberately playing low despite holding a higher legal winner
+			couldWin := false
+			for _, hc := range hand {
+				if hc.Suit() == state.TrickLeadSuit && hc != c {
+					hyp[len(hyp)-1] = TrickPlay{Player: player, Card: hc}
+					if ResolveTrickWinnerIndex(hyp, trump, state.TrickLeadSuit) == len(hyp)-1 {
+						couldWin = true
+						break
+					}
+				}
+			}
+			if couldWin && seatPos == 2 {
+				key = "coach_duck_control"
+			} else if seatPos == 1 && (c.Rank() <= Rank8 || c == suitLow) {
 				key = "coach_second_low"
 			} else {
 				key = "coach_follow_low"

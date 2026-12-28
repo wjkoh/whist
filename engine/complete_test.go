@@ -414,3 +414,131 @@ func TestWhistAIHeuristicRegressions(t *testing.T) {
 		t.Fatalf("leading singleton trump must not emit coach_lead_trump_draw")
 	}
 }
+
+func TestPartnerSignalsAndDucking(t *testing.T) {
+	rng := rand.New(rand.NewPCG(404, 505))
+
+	// 1. High-low Peter detection & answering partner's trump call on lead.
+	st := &State{
+		Phase:         PhasePlaying,
+		CurrentPlayer: 0,
+		Dealer:        3,
+		TrumpSuit:     SuitHearts,
+		TrickNumber:   4,
+		CompletedTricks: []CompletedTrick{
+			{
+				TrickNumber: 1,
+				Leader:      1,
+				LeadSuit:    SuitSpades,
+				Winner:      1,
+				Plays: []TrickPlay{
+					{Player: 1, Card: MakeCard(SuitSpades, RankA)},
+					{Player: 2, Card: MakeCard(SuitSpades, Rank6)}, // Partner drops 6♠ first
+					{Player: 3, Card: MakeCard(SuitSpades, Rank4)},
+					{Player: 0, Card: MakeCard(SuitSpades, Rank2)},
+				},
+			},
+			{
+				TrickNumber: 2,
+				Leader:      1,
+				LeadSuit:    SuitSpades,
+				Winner:      1,
+				Plays: []TrickPlay{
+					{Player: 1, Card: MakeCard(SuitSpades, RankK)},
+					{Player: 2, Card: MakeCard(SuitSpades, Rank3)}, // Partner completes high-low Peter (6 -> 3)
+					{Player: 3, Card: MakeCard(SuitSpades, Rank5)},
+					{Player: 0, Card: MakeCard(SuitSpades, Rank7)},
+				},
+			},
+		},
+	}
+	st.Hands[0] = []Card{
+		MakeCard(SuitHearts, Rank9),
+		MakeCard(SuitHearts, Rank4),
+		MakeCard(SuitClubs, RankK),
+		MakeCard(SuitClubs, Rank5),
+		MakeCard(SuitDiamonds, Rank8),
+	}
+	b := BuildBelief(st, 0)
+	if !b.TrumpCall[2] {
+		t.Fatalf("expected BuildBelief to detect partner's high-low Peter trump call")
+	}
+	// Seat 0 holds 2 trumps (♥9, ♥4) and should answer partner's trump call with highest of 2 trumps (♥9).
+	got := SelectTacticalCard(st, 0, &b, rng, 0)
+	if got != MakeCard(SuitHearts, Rank9) {
+		t.Fatalf("expected Seat 0 to answer partner's trump call with ♥9, got %s", got)
+	}
+	dec := annotatePlayDecision(st, 0, got, &b, 58)
+	if dec.ReasonKey != "coach_lead_answer_trump_call" {
+		t.Fatalf("expected coach_lead_answer_trump_call, got %q", dec.ReasonKey)
+	}
+
+	// 2. Discard signal detection (weak 2..6 vs strong 7..10) & Coach annotation.
+	stDisc := &State{
+		Phase:         PhasePlaying,
+		CurrentPlayer: 0,
+		Dealer:        3,
+		TrumpSuit:     SuitHearts,
+		TrickNumber:   3,
+		CompletedTricks: []CompletedTrick{
+			{
+				TrickNumber: 1,
+				Leader:      1,
+				LeadSuit:    SuitSpades,
+				Winner:      1,
+				Plays: []TrickPlay{
+					{Player: 1, Card: MakeCard(SuitSpades, RankA)},
+					{Player: 2, Card: MakeCard(SuitDiamonds, Rank8)}, // Partner signals Diamonds strength
+					{Player: 3, Card: MakeCard(SuitSpades, Rank4)},
+					{Player: 0, Card: MakeCard(SuitSpades, Rank2)},
+				},
+			},
+			{
+				TrickNumber: 2,
+				Leader:      1,
+				LeadSuit:    SuitSpades,
+				Winner:      1,
+				Plays: []TrickPlay{
+					{Player: 1, Card: MakeCard(SuitSpades, RankK)},
+					{Player: 2, Card: MakeCard(SuitClubs, Rank3)}, // Partner signals Clubs weakness
+					{Player: 3, Card: MakeCard(SuitSpades, Rank5)},
+					{Player: 0, Card: MakeCard(SuitSpades, Rank6)},
+				},
+			},
+		},
+	}
+	stDisc.Hands[0] = []Card{
+		MakeCard(SuitDiamonds, Rank7),
+		MakeCard(SuitDiamonds, Rank4),
+		MakeCard(SuitClubs, Rank7),
+		MakeCard(SuitClubs, Rank4),
+	}
+	bD := BuildBelief(stDisc, 0)
+	if !bD.StrongDiscard[2][SuitDiamonds] || !bD.WeakDiscard[2][SuitClubs] {
+		t.Fatalf("expected strong Diamond discard and weak Club discard signals")
+	}
+	decD := annotatePlayDecision(stDisc, 0, MakeCard(SuitDiamonds, Rank4), &bD, 55)
+	if decD.ReasonKey != "coach_lead_partner_signal" {
+		t.Fatalf("expected coach_lead_partner_signal, got %q", decD.ReasonKey)
+	}
+
+	// 3. Strategic ducking annotation in 3rd seat when holding a winning Ace but playing low.
+	stDuck := &State{
+		Phase:         PhasePlaying,
+		CurrentPlayer: 2,
+		Dealer:        3,
+		TrumpSuit:     SuitHearts,
+		TrickNumber:   3,
+		TrickLeadSuit: SuitSpades,
+		CurrentTrick: []TrickPlay{
+			{Player: 0, Card: MakeCard(SuitSpades, Rank5)},
+			{Player: 1, Card: MakeCard(SuitSpades, RankQ)},
+		},
+	}
+	stDuck.Hands[2] = []Card{MakeCard(SuitSpades, RankA), MakeCard(SuitSpades, Rank3), MakeCard(SuitSpades, Rank2)}
+	bDuck := BuildBelief(stDuck, 2)
+	decDuck := annotatePlayDecision(stDuck, 2, MakeCard(SuitSpades, Rank2), &bDuck, 52)
+	if decDuck.ReasonKey != "coach_duck_control" {
+		t.Fatalf("expected coach_duck_control when ducking A♠ in 3rd seat, got %q", decDuck.ReasonKey)
+	}
+}
