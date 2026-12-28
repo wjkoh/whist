@@ -463,9 +463,9 @@ async function runSuite() {
     await sleep(220);
     await cdp.shot('whist-mobile-settings-664');
 
-    // Verify ALL 3 footer action buttons are immediately visible inside viewport without scrolling
+    // Verify BOTH footer action buttons are immediately visible inside viewport without scrolling
     const footerCheck = await cdp.eval(`(() => {
-      return ['#btn-settings-tutorial', '#btn-settings-new-hand', '#btn-settings-reset'].map(sel => {
+      return ['#btn-settings-tutorial', '#btn-settings-reset'].map(sel => {
         const el = document.querySelector(sel);
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -507,15 +507,10 @@ async function runSuite() {
     await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'AI coach auto-pop after reset');
     console.log(`  ✓ Reset Match worked via zero-scroll touch tap ("${postReset.bannerText}") & AI Coach refreshed`);
 
-    // 3. Touch tests for New Hand, Replay Tutorial, Brand Welcome Re-open, Guide, Tracker, BGM
-    console.log('\n[Test 3] Real touch taps: New Hand, Replay Tutorial, Brand Welcome, Guide, Tracker, BGM...');
+    // 3. Touch tests for Replay Tutorial, Brand Welcome Re-open, Guide, Tracker, BGM
+    console.log('\n[Test 3] Real touch taps: Replay Tutorial, Brand Welcome, Guide, Tracker, BGM...');
     await cdp.touchTap('#btn-settings');
     await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'settings open 2');
-    await cdp.touchTap('#btn-settings-new-hand');
-    await cdp.waitFor(`!document.getElementById('settings-modal').classList.contains('open') && window.__whistApp.state?.hands[0].length === 13`, 'new hand dealt');
-
-    await cdp.touchTap('#btn-settings');
-    await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'settings open 3');
     await cdp.touchTap('#btn-settings-tutorial');
     await cdp.waitFor(`!document.getElementById('tutorial-banner').classList.contains('hidden')`, 'tutorial active');
     await cdp.touchTap('#btn-tut-exit');
