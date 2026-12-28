@@ -2175,24 +2175,27 @@ button,
   .modal-card { max-width: calc(100vw - 16px); max-height: calc(100dvh - 22px); overflow-x: clip; }
   .modal-welcome { padding: 12px 12px 14px; }
   .modal-settings { padding: 14px 12px 12px; max-height: calc(100svh - 20px); }
-  .modal-guide, .modal-result { padding: 16px 14px; }
-  .result-hero { margin-bottom: 10px; }
-  .result-hero h2 { font-size: 19px; margin-bottom: 8px; text-shadow: 2px 2px 0 var(--ink-outline); }
-  .result-score-grid { gap: 8px; margin-bottom: 5px; }
-  .result-score-tile { padding: 7px 8px; }
-  .rst-num { font-size: 22px; }
+  .modal-guide { padding: 16px 14px; }
+  .modal-result { padding: 12px 13px; }
+  .result-hero { margin-bottom: 7px; }
+  .result-hero h2 { font-size: 18px; margin-bottom: 5px; text-shadow: 2px 2px 0 var(--ink-outline); }
+  .result-tags { margin-bottom: 6px; }
+  .result-tags .mult-tag { padding: 3px 9px; font-size: 11px; }
+  .result-score-grid { gap: 7px; margin-bottom: 5px; }
+  .result-score-tile { padding: 5px 7px; }
+  .rst-num { font-size: 20px; }
   .rst-sub { font-size: 10px; }
-  .result-road-box { margin-top: 6px; padding: 5px 8px; gap: 3px; }
+  .result-road-box { margin-top: 5px; padding: 5px 8px; gap: 3px; }
   .result-road-note { font-size: 10px; }
-  .result-table { font-size: 12.5px; margin-bottom: 10px; }
-  .result-table th, .result-table td { padding: 5px 6px; }
+  .result-table { font-size: 12px; margin-bottom: 7px; }
+  .result-table th, .result-table td { padding: 4px 6px; }
   .seat-dir-dim { display: none; }
-  .ai-adapt-card { margin: 10px 0 12px; padding: 9px 11px; gap: 6px; }
-  .ai-adapt-title { font-size: 10.5px; }
-  .ai-adapt-change { font-size: 12.5px; gap: 6px; }
+  .ai-adapt-card { margin: 7px 0 8px; padding: 7px 10px; gap: 4px; }
+  .ai-adapt-title { font-size: 10px; }
+  .ai-adapt-change { font-size: 12px; gap: 6px; }
   .ai-adapt-note { display: none; }
-  .result-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; }
-  .result-actions .btn { height: 42px; font-size: 13px; padding: 0 14px; }
+  .result-actions { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 8px; }
+  .result-actions .btn { height: 39px; font-size: 13px; padding: 0 14px; }
   .settings-footer { gap: 6px; padding-top: 10px; }
   .settings-footer .btn { padding: 8px 5px; font-size: 11px; line-height: 1.25; min-height: 36px; }
   .settings-meta { margin-top: 7px; font-size: 11px; gap: 5px; }

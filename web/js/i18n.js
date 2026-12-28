@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261228e';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261228f';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -60,8 +60,8 @@ export const STRINGS = {
     aiModeLocked: 'FIXED AI',
     aiLevelTag: '{tier} LV.{lvl}',
     aiAdaptTitle: 'AI Strength Adjusted',
-    aiAdaptUp: 'You won the round. Bots will play sharper next round.',
-    aiAdaptDown: 'Opponents won the round. Bots will ease off next round.',
+    aiAdaptUp: 'You won the set. Bots will play sharper next set.',
+    aiAdaptDown: 'Opponents won the set. Bots will ease off next set.',
     aiAdaptMax: 'Bots are at peak Master strength (LV.100).',
     aiAdaptMin: 'Bots are at entry Bronze strength (LV.0).',
     aiAdaptTierUp: 'TIER UP: {tier}',
@@ -251,8 +251,8 @@ export const STRINGS = {
     aiModeLocked: '고정 AI',
     aiLevelTag: '{tier} LV.{lvl}',
     aiAdaptTitle: 'AI 난이도 조정',
-    aiAdaptUp: '이번 라운드를 이겼습니다. 다음 라운드부터 AI가 조금 더 강해집니다.',
-    aiAdaptDown: '상대 팀이 이겼습니다. 다음 라운드는 AI가 조금 쉬워집니다.',
+    aiAdaptUp: '이번 세트를 이겼습니다. 다음 세트부터 AI가 더 강해집니다.',
+    aiAdaptDown: '상대 팀이 세트를 가져갔습니다. 다음 세트는 AI가 조금 쉬워집니다.',
     aiAdaptMax: 'AI가 이미 최고 마스터 단계(LV.100)입니다.',
     aiAdaptMin: 'AI가 이미 최저 브론즈 단계(LV.0)입니다.',
     aiAdaptTierUp: '티어 상승: {tier}',

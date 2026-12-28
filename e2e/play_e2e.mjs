@@ -376,7 +376,8 @@ async function runSuite() {
       `✓ [2/4] Completed 13-trick Guided Tutorial (Us ${tut.result.us} vs Them ${tut.result.them}, Coach ${tut.stats.coachUsed}×, 90° books V:${bookCheck.vCount}/H:${bookCheck.hCount} gap:${bookCheck.gapCount})`
     );
 
-    // Play a real randomized 13-trick hand with Adaptive AI, Honors + 4-color enabled
+    // Play a real randomized 13-trick round with Adaptive AI, Honors + 4-color enabled.
+    // Adaptive AI scales per completed Set (not mid-Set).
     const lvlBefore = await cdp.eval(`window.__whistApp.getEffectiveAiLevel()`);
     await cdp.click('#btn-next-round');
     await cdp.waitFor(`!document.getElementById('result-modal').classList.contains('open')`, 'Next hand');
@@ -385,20 +386,48 @@ async function runSuite() {
     await cdp.click('#chk-four-color');
     await cdp.click('#btn-settings-close');
 
-    const real = await playCompleteHandAsHuman(cdp);
-    await sleep(850); // Let animated AI adaptation bar finish filling
-    const aiCheck = await cdp.eval(`(() => ({
+    let real = await playCompleteHandAsHuman(cdp);
+    await sleep(300);
+    let aiCheck = await cdp.eval(`(() => ({
+      gameWonBy: window.__whistApp.state?.result?.gameWonBy ?? -1,
       lvlAfter: window.__whistApp.getEffectiveAiLevel(),
       hasAdaptCard: !!document.getElementById('ai-adapt-card'),
       meterText: document.getElementById('ai-meter-lvl')?.textContent || '',
       deltaText: document.getElementById('ai-meter-delta')?.textContent || '',
     }))()`);
-    assert(aiCheck.hasAdaptCard, 'Round summary must show Adaptive AI evolution card');
-    assert(aiCheck.lvlAfter !== lvlBefore, `Adaptive AI level must change after real hand (${lvlBefore} -> ${aiCheck.lvlAfter})`);
+
+    if (aiCheck.gameWonBy < 0) {
+      assert(!aiCheck.hasAdaptCard, 'Mid-set round summary must stay clean without AI adaptation card');
+      assert(aiCheck.lvlAfter === lvlBefore, `Adaptive AI level must stay steady mid-Set (${lvlBefore} -> ${aiCheck.lvlAfter})`);
+      // Advance to a set-deciding round (4-4) so the next round finishes a Set and triggers Per-Set AI scaling
+      await cdp.click('#btn-next-round');
+      await cdp.waitFor(`!document.getElementById('result-modal').classList.contains('open')`, 'Set-deciding round');
+      await cdp.eval(`(() => {
+        const app = window.__whistApp;
+        app.state.match.points = [4, 4];
+        app.prefs.match.points = [4, 4];
+        app.render();
+      })()`);
+      real = await playCompleteHandAsHuman(cdp);
+      await sleep(850);
+      aiCheck = await cdp.eval(`(() => ({
+        gameWonBy: window.__whistApp.state?.result?.gameWonBy ?? -1,
+        lvlAfter: window.__whistApp.getEffectiveAiLevel(),
+        hasAdaptCard: !!document.getElementById('ai-adapt-card'),
+        meterText: document.getElementById('ai-meter-lvl')?.textContent || '',
+        deltaText: document.getElementById('ai-meter-delta')?.textContent || '',
+      }))()`);
+    } else {
+      await sleep(850);
+    }
+
+    assert(aiCheck.gameWonBy >= 0, 'Expected completed Set to trigger AI adaptation');
+    assert(aiCheck.hasAdaptCard, 'Set summary must show Adaptive AI evolution card');
+    assert(aiCheck.lvlAfter !== lvlBefore, `Adaptive AI level must change after Set finishes (${lvlBefore} -> ${aiCheck.lvlAfter})`);
     assert(aiCheck.deltaText.includes('▲') || aiCheck.deltaText.includes('▼'), `HUD AI delta badge missing: ${aiCheck.deltaText}`);
     await cdp.shot('whist-03b-adaptive-result');
     console.log(
-      `✓ [3/4] Completed 13-trick Real Match Hand (Us ${real.result.us} vs Them ${real.result.them}, AI LV.${lvlBefore} -> LV.${aiCheck.lvlAfter} ${aiCheck.deltaText})`
+      `✓ [3/4] Verified Per-Set Adaptive AI scaling (Us ${real.result.us} vs Them ${real.result.them}, AI LV.${lvlBefore} -> LV.${aiCheck.lvlAfter} ${aiCheck.deltaText})`
     );
 
     // Verify 4-Tab Guide, Card Tracker, and EN ↔ 한국어 toggle

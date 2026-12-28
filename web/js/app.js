@@ -1,18 +1,18 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261228e';
-import { sound } from './audio/sound.js?v=20261228e';
-import { bgm } from './audio/bgm.js?v=20261228e';
+import { TableGL } from './webgl/table-gl.js?v=20261228f';
+import { sound } from './audio/sound.js?v=20261228f';
+import { bgm } from './audio/bgm.js?v=20261228f';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261228e';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228e';
-import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228e';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228e';
+} from './ui/cards-svg.js?v=20261228f';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228f';
+import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228f';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228f';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -1280,43 +1280,47 @@ class WhistApp {
         this.prefs.rubberStats = rs;
       }
 
+      const prevMatchPts = this.prefs.match?.points || [0, 0];
       this.prefs.match = { ...this.state.match };
       this.prefs.roundNumber++;
       this.prefs.dealer = (this.prefs.dealer + 1) % 4;
 
-      if (this.prefs.difficulty === 'adaptive') {
-        const prev = this.getEffectiveAiLevel();
-        const usWon = res.winningTeam === 0;
-        let rawDelta = 0;
-        if (usWon) {
-          const margin = Math.max(1, res.teamTricks[0] - 6);
-          rawDelta = Math.min(4, 1 + Math.ceil(margin / 2));
+      // Adapt AI strength per completed Set (not every noisy single round)
+      if (res.gameWonBy >= 0) {
+        if (this.prefs.difficulty === 'adaptive') {
+          const prev = this.getEffectiveAiLevel();
+          const setWinner = res.gameWonBy;
+          const usWonSet = setWinner === 0;
+          const goal = this.state.match.gameGoal || 5;
+          const loserIdx = 1 - setWinner;
+          const loserPts = (prevMatchPts[loserIdx] || 0) + (res.totalDelta[loserIdx] || 0);
+          let step = 4;
+          if (loserPts <= 0) step = 7;
+          else if (loserPts <= Math.floor(goal / 2)) step = 5;
+          const rawDelta = usWonSet ? step : -step;
+          const next = Math.max(0, Math.min(100, prev + rawDelta));
+          this.prefs.aiLevel = next;
+          this.lastAiAdaptation = {
+            adaptive: true,
+            prev,
+            next,
+            delta: next - prev,
+            usWon: usWonSet,
+            prevTier: this.getAiTier(prev),
+            nextTier: this.getAiTier(next),
+          };
         } else {
-          const margin = Math.max(1, 7 - res.teamTricks[0]);
-          rawDelta = -Math.min(4, 1 + Math.ceil(margin / 2));
+          const lvl = this.getEffectiveAiLevel();
+          this.lastAiAdaptation = {
+            adaptive: false,
+            prev: lvl,
+            next: lvl,
+            delta: 0,
+            usWon: res.gameWonBy === 0,
+            prevTier: this.getAiTier(lvl),
+            nextTier: this.getAiTier(lvl),
+          };
         }
-        const next = Math.max(0, Math.min(100, prev + rawDelta));
-        this.prefs.aiLevel = next;
-        this.lastAiAdaptation = {
-          adaptive: true,
-          prev,
-          next,
-          delta: next - prev,
-          usWon,
-          prevTier: this.getAiTier(prev),
-          nextTier: this.getAiTier(next),
-        };
-      } else {
-        const lvl = this.getEffectiveAiLevel();
-        this.lastAiAdaptation = {
-          adaptive: false,
-          prev: lvl,
-          next: lvl,
-          delta: 0,
-          usWon: res.winningTeam === 0,
-          prevTier: this.getAiTier(lvl),
-          nextTier: this.getAiTier(lvl),
-        };
       }
       this.savePrefs();
     }
