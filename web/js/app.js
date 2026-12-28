@@ -1,17 +1,18 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261228b';
-import { sound } from './audio/sound.js?v=20261228b';
-import { bgm } from './audio/bgm.js?v=20261228b';
+import { TableGL } from './webgl/table-gl.js?v=20261228d';
+import { sound } from './audio/sound.js?v=20261228d';
+import { bgm } from './audio/bgm.js?v=20261228d';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261228b';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228b';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228b';
+} from './ui/cards-svg.js?v=20261228d';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228d';
+import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228d';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228d';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -36,7 +37,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261228b');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261228c');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -197,6 +198,19 @@ class WhistApp {
         games: [0, 0],
         rubbers: [0, 0],
       },
+      rubberStats: {
+        handsPlayed: 0,
+        handsWon: 0,
+        tricksUs: 0,
+        tricksThem: 0,
+        ptsUs: 0,
+        ptsThem: 0,
+        youTricks: 0,
+        minaTricks: 0,
+        bestHandUs: 0,
+        gamesUs: 0,
+        gamesThem: 0,
+      },
     };
     const urlLang = this.getUrlLang();
     try {
@@ -205,6 +219,7 @@ class WhistApp {
         ...defaults,
         ...saved,
         match: { ...defaults.match, ...(saved.match || {}) },
+        rubberStats: { ...defaults.rubberStats, ...(saved.rubberStats || {}) },
       };
       if (urlLang) {
         merged.lang = urlLang;
@@ -235,6 +250,7 @@ class WhistApp {
           state: this.state,
           tutorialMode: !!this.tutorialMode,
           lastAiAdaptation: this.lastAiAdaptation,
+          lastRubberSummary: this.lastRubberSummary || null,
           savedAt: Date.now(),
         })
       );
@@ -523,6 +539,8 @@ class WhistApp {
       this.prefs.match.points = [0, 0];
       this.prefs.match.games = [0, 0];
       this.prefs.match.rubbers = [0, 0];
+      this.prefs.rubberStats = this.freshRubberStats();
+      this.lastRubberSummary = null;
       this.lastAiAdaptation = null;
       this.clearSession();
       this.savePrefs();
@@ -540,6 +558,11 @@ class WhistApp {
     const guideEl = document.getElementById('guide-modal');
     guideEl.addEventListener('click', (e) => {
       if (e.target === guideEl) this.guide.close();
+    });
+    const mtsStrip = document.getElementById('mobile-team-strip');
+    mtsStrip?.addEventListener('click', () => {
+      const leg = document.getElementById('mts-legend');
+      if (leg) leg.classList.toggle('hidden');
     });
     const settingsEl = document.getElementById('settings-modal');
     settingsEl.addEventListener('click', (e) => {
@@ -1185,13 +1208,78 @@ class WhistApp {
     return { key: 'tierMaster', cls: 'tier-master', rank: 5 };
   }
 
+  freshRubberStats() {
+    return {
+      handsPlayed: 0,
+      handsWon: 0,
+      tricksUs: 0,
+      tricksThem: 0,
+      ptsUs: 0,
+      ptsThem: 0,
+      youTricks: 0,
+      minaTricks: 0,
+      bestHandUs: 0,
+      gamesUs: 0,
+      gamesThem: 0,
+    };
+  }
+
+  buildScoreLegendHtml(L, goal) {
+    const g = goal || 5;
+    const oneSliceSvg = buildSetRingSvg({ filled: 1, total: g, won: false, team: 'us', size: 15 });
+    const fullSetSvg = buildSetRingSvg({ won: true, total: g, team: 'us', size: 15 });
+    return `
+      <span class="lg-item"><i class="lg-ico-trick" aria-hidden="true"></i>${t(L, 'legendTrick')} = ${oneSliceSvg}${t(L, 'legendPoint')}</span>
+      <span class="lg-arrow" aria-hidden="true">→</span>
+      <span class="lg-item">${fullSetSvg}${t(L, 'legendGame', { goal: g })}</span>
+      <span class="lg-arrow" aria-hidden="true">→</span>
+      <span class="lg-item"><span class="lg-ring-duo">${fullSetSvg}${fullSetSvg}</span> = <span class="lg-ico-rubber">${pixelTrophySvg(11)}</span><strong class="lg-win">${t(L, 'legendRubber')}</strong></span>
+    `;
+  }
+
   // ==================== ROUND END SUMMARY ====================
   handleRoundEnd() {
     const res = this.state.result;
     if (!res) return;
 
     this.lastAiAdaptation = null;
+    this.lastRubberSummary = null;
     if (!this.tutorialMode) {
+      const rs = { ...this.freshRubberStats(), ...(this.prefs.rubberStats || {}) };
+      rs.handsPlayed++;
+      if (res.winningTeam === 0) rs.handsWon++;
+      rs.tricksUs += res.teamTricks[0];
+      rs.tricksThem += res.teamTricks[1];
+      rs.ptsUs += res.totalDelta[0];
+      rs.ptsThem += res.totalDelta[1];
+      rs.youTricks += res.seatTricks[0] || 0;
+      rs.minaTricks += res.seatTricks[2] || 0;
+      if (res.teamTricks[0] > rs.bestHandUs) rs.bestHandUs = res.teamTricks[0];
+      if (res.gameWonBy === 0) rs.gamesUs++;
+      else if (res.gameWonBy === 1) rs.gamesThem++;
+
+      if (res.rubberWonBy >= 0) {
+        this.lastRubberSummary = {
+          winner: res.rubberWonBy,
+          handsPlayed: rs.handsPlayed,
+          handsWon: rs.handsWon,
+          tricksUs: rs.tricksUs,
+          tricksThem: rs.tricksThem,
+          ptsUs: rs.ptsUs,
+          ptsThem: rs.ptsThem,
+          youTricks: rs.youTricks,
+          minaTricks: rs.minaTricks,
+          bestHandUs: rs.bestHandUs,
+          gamesUs: res.rubberWonBy === 0 ? Math.max(2, rs.gamesUs) : rs.gamesUs,
+          gamesThem: res.rubberWonBy === 1 ? Math.max(2, rs.gamesThem) : rs.gamesThem,
+          rubbersUs: this.state.match.rubbers[0],
+          rubbersThem: this.state.match.rubbers[1],
+        };
+        this.prefs.rubberStats = this.freshRubberStats();
+      } else {
+        this.prefs.rubberStats = rs;
+      }
+
       this.prefs.match = { ...this.state.match };
       this.prefs.roundNumber++;
       this.prefs.dealer = (this.prefs.dealer + 1) % 4;
@@ -1304,74 +1392,139 @@ class WhistApp {
       })
       .join('');
 
-    const usRoadPips = this.buildGoalPipsHtml(m.points[0], m.gameGoal, 'is-us');
-    const themRoadPips = this.buildGoalPipsHtml(m.points[1], m.gameGoal, 'is-them');
-    const usRoadGems = this.buildGameGemsHtml(m.games[0], 'is-us');
-    const themRoadGems = this.buildGameGemsHtml(m.games[1], 'is-them');
+    const usRoadRings = buildSetRingsPairHtml(m.games[0], m.points[0], m.gameGoal, 'us', 24);
+    const themRoadRings = buildSetRingsPairHtml(m.games[1], m.points[1], m.gameGoal, 'them', 24);
     const roadNote = this.getMatchGoalNote(m, L);
+    const legendHtml = this.buildScoreLegendHtml(L, m.gameGoal);
 
-    card.innerHTML = `
-      <div class="result-hero ${res.winningTeam === 0 ? 'won' : 'lost'}">
-        <h2>${res.winningTeam === 0 ? t(L, 'resultUsWon') : t(L, 'resultThemWon')}</h2>
-        ${specialBanner ? `<div class="result-tags">${specialBanner}</div>` : ''}
-        <div class="result-score-grid">
-          <div class="result-score-tile is-us ${res.winningTeam === 0 ? 'is-winner' : ''}">
-            <span class="rst-label">${t(L, 'teamUsShort')}</span>
-            <strong class="rst-num">${t(L, 'resultTricksCount', { n: res.teamTricks[0] })}</strong>
-            <span class="rst-sub">${fmtHandMath(0)}</span>
+    if (res.rubberWonBy >= 0) {
+      const rub = this.lastRubberSummary || {
+        winner: res.rubberWonBy,
+        handsPlayed: 1,
+        handsWon: res.winningTeam === 0 ? 1 : 0,
+        tricksUs: res.teamTricks[0],
+        tricksThem: res.teamTricks[1],
+        ptsUs: res.totalDelta[0],
+        ptsThem: res.totalDelta[1],
+        youTricks: res.seatTricks[0] || 0,
+        minaTricks: res.seatTricks[2] || 0,
+        bestHandUs: res.teamTricks[0],
+        gamesUs: res.rubberWonBy === 0 ? 2 : 0,
+        gamesThem: res.rubberWonBy === 1 ? 2 : 0,
+        rubbersUs: m.rubbers[0],
+        rubbersThem: m.rubbers[1],
+      };
+      const usWonRub = rub.winner === 0;
+      const isSweep = (usWonRub && rub.gamesThem === 0) || (!usWonRub && rub.gamesUs === 0);
+      const winPct = rub.handsPlayed > 0 ? Math.round((rub.handsWon * 100) / rub.handsPlayed) : 0;
+      const decidingPts = res.totalDelta[res.winningTeam];
+      const winnerRingsHtml = buildSetRingsPairHtml(2, 0, m.gameGoal, usWonRub ? 'us' : 'them', 24);
+
+      card.innerHTML = `
+        <div class="rubber-splash-hero ${usWonRub ? 'is-won' : 'is-lost'}">
+          <div class="rubber-trophy-wrap">${pixelTrophySvg(34)}</div>
+          <h2>${usWonRub ? t(L, 'rubberSplashWinTitle') : t(L, 'rubberSplashLoseTitle')}</h2>
+          <div class="rubber-stars-row">${winnerRingsHtml}</div>
+          ${isSweep ? `<div class="mult-tag">${t(L, 'rubberSweepTag')}</div>` : ''}
+          <div class="rubber-final-score">${t(L, 'rubberFinalScore', { usG: rub.gamesUs, themG: rub.gamesThem })}</div>
+          <span class="rubber-career-pill">${t(L, 'rubberCareerLine', { usR: rub.rubbersUs, themR: rub.rubbersThem })}</span>
+        </div>
+
+        <div class="rubber-stats-grid">
+          <div class="rubber-stat-tile">
+            <span class="rs-lbl">${t(L, 'rubberStatHands')}</span>
+            <strong class="rs-val">${rub.handsWon} / ${rub.handsPlayed}</strong>
+            <small class="rs-sub">${winPct}%</small>
           </div>
-          <div class="result-score-tile is-them ${res.winningTeam === 1 ? 'is-winner' : ''}">
-            <span class="rst-label">${t(L, 'teamThemShort')}</span>
-            <strong class="rst-num">${t(L, 'resultTricksCount', { n: res.teamTricks[1] })}</strong>
-            <span class="rst-sub">${fmtHandMath(1)}</span>
+          <div class="rubber-stat-tile">
+            <span class="rs-lbl">${t(L, 'rubberStatTricks')}</span>
+            <strong class="rs-val">${rub.tricksUs} – ${rub.tricksThem}</strong>
+            <small class="rs-sub">${t(L, 'rubberPartnerSplit', { you: rub.youTricks, mina: rub.minaTricks })}</small>
+          </div>
+          <div class="rubber-stat-tile">
+            <span class="rs-lbl">${t(L, 'rubberStatPoints')}</span>
+            <strong class="rs-val">${rub.ptsUs} – ${rub.ptsThem}</strong>
+            <small class="rs-sub">${t(L, 'matchRoadCompact', { goal: m.gameGoal })}</small>
+          </div>
+          <div class="rubber-stat-tile">
+            <span class="rs-lbl">${t(L, 'rubberStatBestHand')}</span>
+            <strong class="rs-val">${t(L, 'resultTricksCount', { n: rub.bestHandUs })}</strong>
+            <small class="rs-sub">${t(L, 'teamUsShort')}</small>
           </div>
         </div>
-        <div class="result-road-box">
-          <div class="rrb-head">
-            <span>${t(L, 'sbMatchLabel')}</span>
-            <span class="rrb-rule">${t(L, 'matchRoadCompact', { goal: m.gameGoal })}</span>
-          </div>
-          <div class="rrb-row">
-            <strong class="rrb-team is-us">${t(L, 'teamUsShort')}</strong>
-            <span class="rrb-pips">${usRoadPips}</span>
-            <span class="rrb-stat">${t(L, 'matchPtsRatio', { cur: m.points[0], goal: m.gameGoal })}</span>
-            <span class="rrb-div" aria-hidden="true"></span>
-            <span class="mts-game-gems">${usRoadGems}</span>
-            <span class="rrb-stat">${t(L, 'matchGamesRatio', { g: m.games[0] })}</span>
-          </div>
-          <div class="rrb-row">
-            <strong class="rrb-team is-them">${t(L, 'teamThemShort')}</strong>
-            <span class="rrb-pips">${themRoadPips}</span>
-            <span class="rrb-stat">${t(L, 'matchPtsRatio', { cur: m.points[1], goal: m.gameGoal })}</span>
-            <span class="rrb-div" aria-hidden="true"></span>
-            <span class="mts-game-gems">${themRoadGems}</span>
-            <span class="rrb-stat">${t(L, 'matchGamesRatio', { g: m.games[1] })}</span>
-          </div>
-          <div class="result-road-note">${roadNote}</div>
-        </div>
+
+        <div class="rubber-deciding-note">${t(L, 'rubberFinalHandNote', { usT: res.teamTricks[0], themT: res.teamTricks[1], pts: decidingPts })}</div>
         ${honorsLine}
-      </div>
+        ${this.buildAiAdaptCardHtml(L)}
 
-      <table class="result-table">
-        <thead>
-          <tr>
-            <th>${t(L, 'resultColPlayer')}</th>
-            <th>${t(L, 'resultColTeam')}</th>
-            <th class="num">${t(L, 'resultColTricks')}</th>
-          </tr>
-        </thead>
-        <tbody>${rowsHtml}</tbody>
-      </table>
+        <div class="panel-actions result-actions">
+          <button type="button" id="btn-next-round" class="btn btn-gold">${t(L, 'btnNewRubber')}</button>
+          <button type="button" id="btn-res-guide" class="btn btn-secondary">${t(L, 'btnGuide')}</button>
+        </div>
+      `;
+    } else {
+      card.innerHTML = `
+        <div class="result-hero ${res.winningTeam === 0 ? 'won' : 'lost'}">
+          <h2>${res.winningTeam === 0 ? t(L, 'resultUsWon') : t(L, 'resultThemWon')}</h2>
+          ${specialBanner ? `<div class="result-tags">${specialBanner}</div>` : ''}
+          <div class="result-score-grid">
+            <div class="result-score-tile is-us ${res.winningTeam === 0 ? 'is-winner' : ''}">
+              <span class="rst-label">${t(L, 'teamUsShort')}</span>
+              <strong class="rst-num">${t(L, 'resultTricksCount', { n: res.teamTricks[0] })}</strong>
+              <span class="rst-sub">${fmtHandMath(0)}</span>
+            </div>
+            <div class="result-score-tile is-them ${res.winningTeam === 1 ? 'is-winner' : ''}">
+              <span class="rst-label">${t(L, 'teamThemShort')}</span>
+              <strong class="rst-num">${t(L, 'resultTricksCount', { n: res.teamTricks[1] })}</strong>
+              <span class="rst-sub">${fmtHandMath(1)}</span>
+            </div>
+          </div>
+          <div class="result-road-box">
+            <div class="rrb-head">
+              <span>${t(L, 'sbMatchLabel')}</span>
+              <span class="rrb-rule">${t(L, 'matchRoadCompact', { goal: m.gameGoal })}</span>
+            </div>
+            <div class="rrb-row">
+              <strong class="rrb-team is-us">${t(L, 'teamUsShort')}</strong>
+              <span class="rrb-rings">${usRoadRings}</span>
+              <span class="rrb-stat">${t(L, 'matchPtsRatio', { cur: m.points[0], goal: m.gameGoal })}</span>
+              <span class="rrb-div" aria-hidden="true"></span>
+              <span class="rrb-stat">${t(L, 'matchGamesRatio', { g: m.games[0] })}</span>
+            </div>
+            <div class="rrb-row">
+              <strong class="rrb-team is-them">${t(L, 'teamThemShort')}</strong>
+              <span class="rrb-rings">${themRoadRings}</span>
+              <span class="rrb-stat">${t(L, 'matchPtsRatio', { cur: m.points[1], goal: m.gameGoal })}</span>
+              <span class="rrb-div" aria-hidden="true"></span>
+              <span class="rrb-stat">${t(L, 'matchGamesRatio', { g: m.games[1] })}</span>
+            </div>
+            <div class="result-road-note">${roadNote}</div>
+            <div class="score-legend-bar">${legendHtml}</div>
+          </div>
+          ${honorsLine}
+        </div>
 
-      ${this.buildAiAdaptCardHtml(L)}
+        <table class="result-table">
+          <thead>
+            <tr>
+              <th>${t(L, 'resultColPlayer')}</th>
+              <th>${t(L, 'resultColTeam')}</th>
+              <th class="num">${t(L, 'resultColTricks')}</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
 
-      <div class="panel-actions result-actions">
-        <button type="button" id="btn-next-round" class="btn btn-gold">${
-          this.tutorialMode ? t(L, 'btnQuickPlay') : t(L, 'btnNextRound')
-        }</button>
-        <button type="button" id="btn-res-guide" class="btn btn-secondary">${t(L, 'btnGuide')}</button>
-      </div>
-    `;
+        ${this.buildAiAdaptCardHtml(L)}
+
+        <div class="panel-actions result-actions">
+          <button type="button" id="btn-next-round" class="btn btn-gold">${
+            this.tutorialMode ? t(L, 'btnQuickPlay') : t(L, 'btnNextRound')
+          }</button>
+          <button type="button" id="btn-res-guide" class="btn btn-secondary">${t(L, 'btnGuide')}</button>
+        </div>
+      `;
+    }
 
     card.querySelector('#btn-next-round').addEventListener('click', () => {
       this.tutorialMode = false;
@@ -1520,15 +1673,6 @@ class WhistApp {
     return -1;
   }
 
-  buildGoalPipsHtml(pts, goal, teamCls) {
-    const n = Math.max(1, goal || 5);
-    return Array.from({ length: n }, (_, i) => `<span class="goal-pip ${i < pts ? teamCls : ''}"></span>`).join('');
-  }
-
-  buildGameGemsHtml(games, teamCls) {
-    return Array.from({ length: 2 }, (_, i) => `<span class="game-gem ${i < games ? teamCls : ''}"></span>`).join('');
-  }
-
   getMatchGoalNote(m, L) {
     const need = Math.max(1, (m.gameGoal || 5) - m.points[0]);
     const s = need === 1 ? '' : 's';
@@ -1598,7 +1742,7 @@ class WhistApp {
     if (desktopPips) desktopPips.innerHTML = pipsHtml;
     document.getElementById('tile-us').classList.toggle('is-blazing', usTricks >= 7);
 
-    // Visual Match Progress (5-pt Game Pips + 2-Game Rubber Diamonds)
+    // Visual Match Progress (5-slice Filling Circle Set Stars -> 2 Sets = Match Win)
     const matchLeader = this.getMatchLeader(m);
     const matchBox = document.getElementById('match-box');
     if (matchBox) matchBox.title = this.getMatchGoalNote(m, L);
@@ -1606,18 +1750,17 @@ class WhistApp {
     document.getElementById('m-them-name').textContent = t(L, 'teamThemShort');
     document.getElementById('m-row-us')?.classList.toggle('is-leader-us', matchLeader === 0);
     document.getElementById('m-row-them')?.classList.toggle('is-leader-them', matchLeader === 1);
-    const usPipsHtml = this.buildGoalPipsHtml(m.points[0], m.gameGoal, 'is-us');
-    const themPipsHtml = this.buildGoalPipsHtml(m.points[1], m.gameGoal, 'is-them');
-    const usGemsHtml = this.buildGameGemsHtml(m.games[0], 'is-us');
-    const themGemsHtml = this.buildGameGemsHtml(m.games[1], 'is-them');
-    const usPips = document.getElementById('m-us-pips');
-    if (usPips) usPips.innerHTML = usPipsHtml;
-    const themPips = document.getElementById('m-them-pips');
-    if (themPips) themPips.innerHTML = themPipsHtml;
-    const usGems = document.getElementById('m-us-gems');
-    if (usGems) usGems.innerHTML = usGemsHtml;
-    const themGems = document.getElementById('m-them-gems');
-    if (themGems) themGems.innerHTML = themGemsHtml;
+    const goal = m.gameGoal || 5;
+    const usRingsDesktop = buildSetRingsPairHtml(m.games[0], m.points[0], goal, 'us', 22);
+    const themRingsDesktop = buildSetRingsPairHtml(m.games[1], m.points[1], goal, 'them', 22);
+    const usRingsEl = document.getElementById('m-us-rings');
+    if (usRingsEl) usRingsEl.innerHTML = usRingsDesktop;
+    const themRingsEl = document.getElementById('m-them-rings');
+    if (themRingsEl) themRingsEl.innerHTML = themRingsDesktop;
+    const usPtsEl = document.getElementById('m-us-pts');
+    if (usPtsEl) usPtsEl.textContent = `${m.points[0]}/${goal}`;
+    const themPtsEl = document.getElementById('m-them-pts');
+    if (themPtsEl) themPtsEl.textContent = `${m.points[1]}/${goal}`;
     const usRub = document.getElementById('m-us-rubbers');
     if (usRub) {
       usRub.textContent = m.rubbers[0] > 0 ? `🏆${m.rubbers[0]}` : '';
@@ -1629,7 +1772,7 @@ class WhistApp {
       themRub.classList.toggle('hidden', m.rubbers[1] <= 0);
     }
 
-    // Compact Visual Mobile/Tablet Team Bar (2 pure visual rows, zero prose)
+    // Compact Visual Mobile/Tablet Team Bar (Filling-Circle Set Stars + 13-Trick Bar)
     const mtsUs = document.getElementById('mts-us');
     const mtsThem = document.getElementById('mts-them');
     const mtsPips = document.getElementById('m-trick-pips');
@@ -1639,15 +1782,16 @@ class WhistApp {
       mtsUs.innerHTML = `${t(L, 'teamUsShort')} ${usTricks}${usOver}`;
       mtsThem.innerHTML = `${themOver}${themTricks} ${t(L, 'teamThemShort')}`;
       mtsPips.innerHTML = pipsHtml;
-      const mtsUsPips = document.getElementById('mts-us-pips');
-      const mtsThemPips = document.getElementById('mts-them-pips');
-      const mtsUsGems = document.getElementById('mts-us-gems');
-      const mtsThemGems = document.getElementById('mts-them-gems');
-      if (mtsUsPips) mtsUsPips.innerHTML = usPipsHtml;
-      if (mtsThemPips) mtsThemPips.innerHTML = themPipsHtml;
-      if (mtsUsGems) mtsUsGems.innerHTML = usGemsHtml;
-      if (mtsThemGems) mtsThemGems.innerHTML = themGemsHtml;
+      const mtsUsRings = document.getElementById('mts-us-rings');
+      const mtsThemRings = document.getElementById('mts-them-rings');
+      if (mtsUsRings) mtsUsRings.innerHTML = buildSetRingsPairHtml(m.games[0], m.points[0], goal, 'us', 20);
+      if (mtsThemRings) mtsThemRings.innerHTML = buildSetRingsPairHtml(m.games[1], m.points[1], goal, 'them', 20);
     }
+    const legendHtml = this.buildScoreLegendHtml(L, m.gameGoal);
+    const sbLegend = document.getElementById('sb-legend');
+    if (sbLegend) sbLegend.innerHTML = legendHtml;
+    const mtsLegend = document.getElementById('mts-legend');
+    if (mtsLegend) mtsLegend.innerHTML = legendHtml;
 
     // Live AI Intelligence Meter
     const lvl = this.getEffectiveAiLevel();

@@ -8,19 +8,20 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js?v=20261228b';
-import { t } from '../i18n.js?v=20261228b';
+} from './cards-svg.js?v=20261228d';
+import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261228d';
+import { t } from '../i18n.js?v=20261228d';
 
 const GUIDE_TABS = {
   en: [
     { id: 'basics', label: '1. Basics (60s)' },
-    { id: 'scoring', label: '2. Book & Rubber' },
+    { id: 'scoring', label: '2. Scoring & Match' },
     { id: 'tactics', label: '3. Classic Tactics' },
     { id: 'glossary', label: '4. EN ↔ 한국어' },
   ],
   ko: [
     { id: 'basics', label: '1. 60초 핵심' },
-    { id: 'scoring', label: '2. 북과 러버 점수' },
+    { id: 'scoring', label: '2. 점수 및 매치' },
     { id: 'tactics', label: '3. 정통 전략' },
     { id: 'glossary', label: '4. 용어 사전' },
   ],
@@ -215,31 +216,93 @@ export class GuideController {
     const isKo = lang === 'ko';
     const wrap = document.createElement('div');
     wrap.className = 'guide-section';
+    const trophySvg = pixelTrophySvg(18);
+    const ring2of5 = buildSetRingSvg({ filled: 2, total: 5, won: false, team: 'us', size: 22 });
+    const ringWon = buildSetRingSvg({ won: true, total: 5, team: 'us', size: 22 });
+    const ladderHtml = isKo
+      ? `
+        <div class="guide-scoring-ladder">
+          <div class="gsl-step">
+            <div class="gsl-ico"><i class="lg-ico-trick" style="background:var(--jade-bright);border-color:#d7fff9"></i><i class="lg-ico-trick"></i></div>
+            <strong>1. 7트릭+ 득점</strong>
+            <span>13트릭 중 처음 6트릭은 기본(0점). 7번째 금색 트릭부터 점수가 쌓입니다.</span>
+          </div>
+          <div class="gsl-step">
+            <div class="gsl-ico">${ring2of5}</div>
+            <strong>2. 점수 (1/5 링)</strong>
+            <span>획득 트릭 − 6 = 획득 점수. 1점마다 세트 링이 1칸씩 채워집니다.</span>
+          </div>
+          <div class="gsl-step">
+            <div class="gsl-ico">${ringWon}</div>
+            <strong>3. 세트 (별 완성)</strong>
+            <span>목표 점수(기본 5점)로 링을 모두 채우면 1세트(★) 획득!</span>
+          </div>
+          <div class="gsl-step is-gold">
+            <div class="gsl-ico" style="color:var(--amber-bright)">${trophySvg}</div>
+            <strong>4. 매치 승리</strong>
+            <span>먼저 2세트(★★)를 따내면 최종 매치 승리!</span>
+          </div>
+        </div>
+      `
+      : `
+        <div class="guide-scoring-ladder">
+          <div class="gsl-step">
+            <div class="gsl-ico"><i class="lg-ico-trick" style="background:var(--jade-bright);border-color:#d7fff9"></i><i class="lg-ico-trick"></i></div>
+            <strong>1. 7+ Tricks</strong>
+            <span>First 6 of 13 tricks score 0. Tricks 7–13 glow gold and score.</span>
+          </div>
+          <div class="gsl-step">
+            <div class="gsl-ico">${ring2of5}</div>
+            <strong>2. Points (1/5 Ring)</strong>
+            <span>Tricks − 6 = points. Each point lights one slice around your Set Star.</span>
+          </div>
+          <div class="gsl-step">
+            <div class="gsl-ico">${ringWon}</div>
+            <strong>3. Set (Full Star)</strong>
+            <span>Fill all 5 slices (5, 7, or 10 in Settings) to ignite 1 Set Star.</span>
+          </div>
+          <div class="gsl-step is-gold">
+            <div class="gsl-ico" style="color:var(--amber-bright)">${trophySvg}</div>
+            <strong>4. Match Win</strong>
+            <span>First team to ignite 2 Set Stars wins the Best-of-3 Match!</span>
+          </div>
+        </div>
+      `;
     wrap.innerHTML = isKo
       ? `
-        <h3>북(Book)과 트릭 점수</h3>
+        <h3>점수 및 매치 규칙</h3>
+        ${ladderHtml}
         <ol class="guide-steps">
-          <li><strong>6트릭 = 북(Book):</strong> 한 판의 13트릭 중 처음 6트릭은 기본 몫인 <em>북</em>입니다.</li>
-          <li><strong>7트릭 이상부터 득점:</strong> 7트릭을 넘긴 팀이 <code>획득 트릭 − 6</code>점을 얻습니다. 예를 들어 9트릭을 따면 3점을 얻습니다.</li>
-          <li><strong>게임과 러버:</strong> 먼저 목표 점수(기본 <strong>5점</strong>, 설정에서 5/7/10 선택 가능)에 도달한 팀이 1게임을 이기며, <strong>2게임</strong>을 먼저 이기면 1러버를 완성합니다.</li>
-          <li><strong>선택 규칙 아너(Honors):</strong> 설정에서 아너를 켜면 트럼프 A, K, Q, J 중 3장을 잡은 팀에 +2점, 4장 모두 잡은 팀에 +4점이 주어집니다. 트릭 점수를 먼저 계산하며, 목표 1점 앞(예: 5점 게임의 4점)에서는 아너만으로 게임 승점을 채울 수 없습니다.</li>
+          <li><strong>기본 6트릭:</strong> 한 라운드 13트릭 중 처음 6트릭은 점수가 없습니다.</li>
+          <li><strong>7트릭 이상부터 득점:</strong> 7트릭을 넘긴 팀이 <code>획득 트릭 − 6</code>점을 얻습니다. 예: 8트릭이면 +2점으로 세트 링 2칸이 채워집니다.</li>
+          <li><strong>세트와 매치:</strong> 목표 점수(기본 <strong>5점</strong>, 설정에서 5/7/10 선택 가능)에 먼저 도달해 링을 채우면 1세트(★)를 얻고, 양 팀 점수는 0점으로 초기화되어 다음 세트를 시작합니다. 먼저 <strong>2세트(★★)</strong>를 따면 매치 승리입니다.</li>
+          <li><strong>선택 규칙 아너(Honors):</strong> 설정에서 아너를 켜면 트럼프 A, K, Q, J 중 3장을 잡은 팀에 +2점, 4장 모두 잡은 팀에 +4점이 주어집니다. 트릭 점수를 먼저 계산하며, 목표 1점 앞에서는 아너만으로 세트 승점을 채울 수 없습니다.</li>
         </ol>
+        <div class="guide-box accent-jade">
+          <h4>전통 휘스트 용어 안내</h4>
+          <p>18세기 영국 정통 휘스트 규칙에서는 기본 6트릭을 <strong>북(Book)</strong>, 5점 1세트를 <strong>게임(Game)</strong>, 2세트 선취 매치를 <strong>러버(Rubber)</strong>라고 부릅니다.</p>
+        </div>
         <div class="guide-box accent-gold">
           <h4>테이블 위 지그재그 트릭 묶음</h4>
           <p>실제 카드 테이블처럼 각 플레이어가 따낸 트릭이 자리 앞에 지그재그 모양으로 쌓입니다. 팀 합계가 6트릭을 넘어 득점 구간에 들어가면 금색 테두리가 켜집니다.</p>
         </div>
       `
       : `
-        <h3>The Book, Games, and Rubbers</h3>
+        <h3>Scoring &amp; Match Rules</h3>
+        ${ladderHtml}
         <ol class="guide-steps">
-          <li><strong>The Book (6 Tricks):</strong> The first 6 tricks of a 13-trick hand form the <em>book</em> and score 0 points.</li>
-          <li><strong>Odd Tricks Score:</strong> The partnership winning 7 or more tricks scores <code>Tricks Won − 6</code> points (1 to 7 points per hand).</li>
-          <li><strong>Game &amp; Rubber:</strong> First partnership to the Game Target (default <strong>5 points</strong>; 5, 7, or 10 in Settings) wins a Game. Winning <strong>2 Games</strong> wins the Rubber.</li>
-          <li><strong>Optional Honors:</strong> Enable Classic Honors in Settings to award +2 points for holding 3 of the 4 trump honors (A, K, Q, J) or +4 for all 4. Under classic English Whist law, tricks count before honors, and honors alone cannot win the final point when one point shy of Game.</li>
+          <li><strong>6-Trick Baseline:</strong> The first 6 tricks of a 13-trick round score 0 points.</li>
+          <li><strong>7+ Tricks Score:</strong> The partnership winning 7 or more tricks scores <code>Tricks Won − 6</code> points (1 to 7 points per round). Each point fills one slice of your active Set ring.</li>
+          <li><strong>Sets &amp; Match:</strong> Fill the full ring (default <strong>5 points</strong>; 5, 7, or 10 in Settings) to light up a Set Star; both teams then reset to 0 points for the next Set. First partnership to win <strong>2 Sets</strong> wins the Match.</li>
+          <li><strong>Optional Honors:</strong> Enable Classic Honors in Settings to award +2 points for holding 3 of the 4 trump honors (A, K, Q, J) or +4 for all 4. Under classic Whist law, tricks count before honors, and honors alone cannot win the final point when one point shy of a Set.</li>
         </ol>
+        <div class="guide-box accent-jade">
+          <h4>Traditional Whist Terms</h4>
+          <p>In classic 18th-century English Whist, the 6-trick baseline is called the <strong>Book</strong>, a 5-point Set is called a <strong>Game</strong>, and a Best-of-3 Match is called a <strong>Rubber</strong>.</p>
+        </div>
         <div class="guide-box accent-gold">
           <h4>Tabletop Zig-Zag Trick Stacks</h4>
-          <p>Just like live tabletop play, every won trick stacks face-down in an alternating zig-zag book in front of its winner. Tricks past the 6-trick book glow gold so you can read the score at a glance.</p>
+          <p>Just like live tabletop play, every won trick stacks face-down in an alternating zig-zag book in front of its winner. Tricks past 6 glow gold so you can read the score at a glance.</p>
         </div>
       `;
     this.bodyEl.appendChild(wrap);

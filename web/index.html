@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#191c24" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" href="./favicon.ico" sizes="32x32" />
-  <link rel="stylesheet" href="./css/style.css?v=20261228b" />
+  <link rel="stylesheet" href="./css/style.css?v=20261228d" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -38,7 +38,7 @@
           </span>
           <span class="brand-text">
             <strong>WHIST</strong>
-            <small id="hud-round-meta">Hand 1 · Trick 1/13</small>
+            <small id="hud-round-meta">Round 1 · Trick 1/13</small>
           </span>
         </button>
       </div>
@@ -49,12 +49,12 @@
         <div id="turnup-mini-slot" class="turnup-mini-slot"></div>
       </div>
 
-      <!-- Unified Scoreboard Card (This Hand 13-Trick Tug-of-War + Multi-Hand Match Progress) -->
+      <!-- Unified Scoreboard Card (This Round 13-Trick Tug-of-War + Multi-Set Match Progress) -->
       <div class="scoreboard-panel" id="scoreboard-panel">
         <div id="score-gauge" class="score-gauge">
           <div class="sb-sec-head">
-            <span id="sb-hand-lbl">This Hand</span>
-            <span class="sb-sec-sub" id="sb-hand-sub">Book 6</span>
+            <span id="sb-hand-lbl">This Round</span>
+            <span class="sb-sec-sub" id="sb-hand-sub">7+ score</span>
           </div>
           <div class="score-split-head">
             <div class="score-side-chip side-us" id="tile-us">
@@ -68,26 +68,27 @@
               <span class="side-lbl" id="gauge-them-label">Them</span>
             </div>
           </div>
-          <div class="gauge-pips" id="gauge-pips" aria-label="Tricks won this hand"></div>
+          <div class="gauge-pips" id="gauge-pips" aria-label="Tricks won this round"></div>
         </div>
 
         <div class="match-box" id="match-box" aria-label="Match progress">
           <div class="sb-sec-head">
             <span id="sb-match-lbl">Match</span>
-            <span class="sb-sec-sub" id="sb-match-sub">5pt→G · 2G🏆</span>
+            <span class="sb-sec-sub" id="sb-match-sub">5pt→★ · 2★🏆</span>
           </div>
           <div class="match-vis-row" id="m-row-us">
             <strong class="m-us" id="m-us-name">Us</strong>
-            <div class="match-goal-pips" id="m-us-pips" aria-hidden="true"></div>
-            <div class="mts-game-gems" id="m-us-gems" aria-hidden="true"></div>
+            <div class="match-rings-slot" id="m-us-rings" aria-hidden="true"></div>
+            <span class="m-pts-ratio" id="m-us-pts">0/5</span>
             <span class="m-rubbers hidden" id="m-us-rubbers"></span>
           </div>
           <div class="match-vis-row" id="m-row-them">
             <strong class="m-them" id="m-them-name">Them</strong>
-            <div class="match-goal-pips" id="m-them-pips" aria-hidden="true"></div>
-            <div class="mts-game-gems" id="m-them-gems" aria-hidden="true"></div>
+            <div class="match-rings-slot" id="m-them-rings" aria-hidden="true"></div>
+            <span class="m-pts-ratio" id="m-them-pts">0/5</span>
             <span class="m-rubbers hidden" id="m-them-rubbers"></span>
           </div>
+          <div class="score-legend-bar" id="sb-legend"></div>
         </div>
       </div>
 
@@ -153,15 +154,14 @@
           <div class="mts-row">
             <span class="mts-side mts-us" id="mts-us">Us 0</span>
             <div class="mts-road-center">
-              <span class="mts-goal-pips" id="mts-us-pips"></span>
-              <span class="mts-game-gems" id="mts-us-gems"></span>
+              <span class="mts-rings" id="mts-us-rings"></span>
               <span class="mts-sep" aria-hidden="true"></span>
-              <span class="mts-game-gems" id="mts-them-gems"></span>
-              <span class="mts-goal-pips" id="mts-them-pips"></span>
+              <span class="mts-rings" id="mts-them-rings"></span>
             </div>
             <span class="mts-side mts-them" id="mts-them">0 Them</span>
           </div>
           <div class="gauge-pips mts-pips" id="m-trick-pips" aria-hidden="true"></div>
+          <div class="score-legend-bar mts-legend hidden" id="mts-legend"></div>
         </div>
 
         <!-- 3 AI Seats: West (1), North Partner (2), East (3) -->
@@ -241,7 +241,7 @@
         </div>
         <div class="welcome-copy">
           <h2 id="w-title">Whist</h2>
-          <p id="w-lead">Partner with Mina across the table, read the turned-up trump, and race to 5 points against Go WebAssembly AI.</p>
+          <p id="w-lead">Partner with Mina across the table, read the turned-up trump, and win 2 Sets (5 pts each) against Go WebAssembly AI.</p>
           <div class="welcome-diff-row">
             <span id="w-diff-label">Bot Strength</span>
             <div class="segmented" id="welcome-diff-seg">
@@ -262,7 +262,7 @@
             </svg>
           </span>
           <strong id="w-c1-title">2-Min Tutorial</strong>
-          <span id="w-c1-desc">Learn trump control, ruffing, and book scoring in one hand.</span>
+          <span id="w-c1-desc">Learn trump control, ruffing, and 7+ trick scoring in one round.</span>
         </button>
         <button type="button" id="btn-start-quick" class="mode-card mode-primary">
           <span class="mode-ico" aria-hidden="true">
@@ -280,7 +280,7 @@
             </svg>
           </span>
           <strong id="w-c3-title">Visual Guide</strong>
-          <span id="w-c3-desc">Card ranks, book and rubber scoring, tactics, and EN/KO glossary.</span>
+          <span id="w-c3-desc">Card ranks, set and match scoring, tactics, and EN/KO glossary.</span>
         </button>
       </div>
       <div class="welcome-colophon">
@@ -343,7 +343,7 @@
           </div>
         </div>
         <div class="setting-row">
-          <span class="setting-label" id="s-goal-lbl">Game Target</span>
+          <span class="setting-label" id="s-goal-lbl">Set Target</span>
           <div class="segmented" id="settings-goal-seg" role="group" aria-labelledby="s-goal-lbl">
             <button type="button" data-goal="5">5</button>
             <button type="button" data-goal="7">7</button>
@@ -406,6 +406,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261228b"></script>
+  <script type="module" src="./js/app.js?v=20261228d"></script>
 </body>
 </html>
