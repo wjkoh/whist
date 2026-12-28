@@ -8,9 +8,9 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js?v=20261228g';
-import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261228g';
-import { t } from '../i18n.js?v=20261228g';
+} from './cards-svg.js?v=20261228h';
+import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261228h';
+import { t } from '../i18n.js?v=20261228h';
 
 const GUIDE_TABS = {
   en: [
@@ -38,6 +38,16 @@ export class GuideController {
     this.onClose = onClose;
     this.onTabChange = onTabChange;
     this.activeTab = 'basics';
+    this.scrollSpyLockUntil = 0;
+
+    this.modalEl.addEventListener(
+      'scroll',
+      () => {
+        if (!this.isOpen() || Date.now() < this.scrollSpyLockUntil) return;
+        this.syncActiveTocFromScroll();
+      },
+      { passive: true }
+    );
   }
 
   open(tab = 'basics') {
@@ -45,7 +55,11 @@ export class GuideController {
     this.activeTab = valid;
     this.render();
     this.modalEl.classList.add('open');
-    this.modalEl.scrollTop = 0;
+    if (valid === 'basics') {
+      this.modalEl.scrollTop = 0;
+    } else {
+      requestAnimationFrame(() => this.scrollToSection(valid, { instant: true }));
+    }
   }
 
   close({ silent = false } = {}) {
@@ -58,8 +72,45 @@ export class GuideController {
     return this.modalEl.classList.contains('open');
   }
 
+  setActiveTocButton(sectionId) {
+    this.activeTab = sectionId;
+    this.tabsEl.querySelectorAll('.guide-tab').forEach((btn) => {
+      const isActive = btn.dataset.sec === sectionId;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-current', isActive ? 'true' : 'false');
+    });
+  }
+
+  scrollToSection(sectionId, { instant = false } = {}) {
+    const target = this.bodyEl.querySelector(`#guide-sec-${sectionId}`);
+    if (!target) return;
+    const bar = document.getElementById('guide-sticky-bar');
+    const barH = bar ? bar.getBoundingClientRect().height : 92;
+    const top = Math.max(0, target.offsetTop - barH - 12);
+    this.scrollSpyLockUntil = Date.now() + (instant ? 120 : 450);
+    this.setActiveTocButton(sectionId);
+    this.modalEl.scrollTo({ top, behavior: instant ? 'auto' : 'smooth' });
+  }
+
+  syncActiveTocFromScroll() {
+    const bar = document.getElementById('guide-sticky-bar');
+    const barH = bar ? bar.getBoundingClientRect().height : 92;
+    const probeY = this.modalEl.scrollTop + barH + 36;
+    let current = GUIDE_TABS.en[0].id;
+    for (const tab of GUIDE_TABS.en) {
+      const sec = this.bodyEl.querySelector(`#guide-sec-${tab.id}`);
+      if (sec && sec.offsetTop <= probeY) {
+        current = tab.id;
+      }
+    }
+    if (current !== this.activeTab) {
+      this.setActiveTocButton(current);
+    }
+  }
+
   render() {
     const lang = this.getLang();
+    const isKo = lang === 'ko';
     const tabs = GUIDE_TABS[lang] || GUIDE_TABS.en;
 
     this.tabsEl.innerHTML = '';
@@ -67,41 +118,60 @@ export class GuideController {
       const btn = document.createElement('button');
       btn.type = 'button';
       const isSelected = this.activeTab === tab.id;
-      btn.setAttribute('role', 'tab');
-      btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+      btn.dataset.sec = tab.id;
+      btn.setAttribute('aria-current', isSelected ? 'true' : 'false');
       btn.className = `guide-tab ${isSelected ? 'active' : ''}`;
       btn.textContent = tab.label;
       btn.addEventListener('click', () => {
-        this.activeTab = tab.id;
-        this.render();
-        this.modalEl.scrollTop = 0;
+        this.scrollToSection(tab.id);
         if (this.onTabChange) this.onTabChange(tab.id);
       });
       this.tabsEl.appendChild(btn);
     }
 
     this.bodyEl.innerHTML = '';
-    switch (this.activeTab) {
-      case 'basics':
-        this.renderBasics(lang);
-        break;
-      case 'scoring':
-        this.renderScoring(lang);
-        break;
-      case 'tactics':
-        this.renderTactics(lang);
-        break;
-      case 'glossary':
-        this.renderGlossary(lang);
-        break;
-    }
+
+    // Printable Offline Kit Card at top of Guide
+    const pdfHref = isKo ? './assets/whist-offline-kit-ko.pdf' : './assets/whist-offline-kit-en.pdf';
+    const pdfFile = isKo ? 'whist-offline-kit-ko.pdf' : 'whist-offline-kit-en.pdf';
+    const kitBanner = document.createElement('div');
+    kitBanner.className = 'guide-print-banner';
+    kitBanner.innerHTML = isKo
+      ? `
+        <div class="gpb-copy">
+          <strong>실제 카드로 오프라인 플레이</strong>
+          <span>준비물, 진행 순서, 2라운드 예시 시나리오, 4매치 인쇄용 점수판이 담긴 2페이지 흑백 인쇄 PDF입니다.</span>
+        </div>
+        <div class="gpb-actions">
+          <a class="btn btn-gold btn-sm" href="${pdfHref}" target="_blank" rel="noopener noreferrer">${t(lang, 'btnPrintPdf')}</a>
+          <a class="btn btn-secondary btn-sm" href="${pdfHref}" download="${pdfFile}">${t(lang, 'btnDownloadPdf')}</a>
+        </div>
+      `
+      : `
+        <div class="gpb-copy">
+          <strong>Play Offline with a Real Deck</strong>
+          <span>2-page print-friendly US Letter PDF with what you need, step-by-step tabletop rules, a worked example, and a 4-match scorecard.</span>
+        </div>
+        <div class="gpb-actions">
+          <a class="btn btn-gold btn-sm" href="${pdfHref}" target="_blank" rel="noopener noreferrer">${t(lang, 'btnPrintPdf')}</a>
+          <a class="btn btn-secondary btn-sm" href="${pdfHref}" download="${pdfFile}">${t(lang, 'btnDownloadPdf')}</a>
+        </div>
+      `;
+    this.bodyEl.appendChild(kitBanner);
+
+    // Render all 4 sections sequentially as one continuous readable webpage
+    this.renderBasics(lang);
+    this.renderScoring(lang);
+    this.renderTactics(lang);
+    this.renderGlossary(lang);
   }
 
   renderBasics(lang) {
     const isKo = lang === 'ko';
     const fc = this.getFourColor();
-    const wrap = document.createElement('div');
-    wrap.className = 'guide-section';
+    const wrap = document.createElement('section');
+    wrap.id = 'guide-sec-basics';
+    wrap.className = 'guide-section guide-doc-section';
     wrap.innerHTML = isKo
       ? `
         <h3>휘스트란 무엇인가요?</h3>
@@ -219,8 +289,9 @@ export class GuideController {
 
   renderScoring(lang) {
     const isKo = lang === 'ko';
-    const wrap = document.createElement('div');
-    wrap.className = 'guide-section';
+    const wrap = document.createElement('section');
+    wrap.id = 'guide-sec-scoring';
+    wrap.className = 'guide-section guide-doc-section';
     const trophySvg = pixelTrophySvg(18);
     const ring2of5 = buildSetRingSvg({ filled: 2, total: 5, won: false, team: 'us', size: 22 });
     const ringWon = buildSetRingSvg({ won: true, total: 5, team: 'us', size: 22 });
@@ -315,8 +386,9 @@ export class GuideController {
 
   renderTactics(lang) {
     const isKo = lang === 'ko';
-    const wrap = document.createElement('div');
-    wrap.className = 'guide-section';
+    const wrap = document.createElement('section');
+    wrap.id = 'guide-sec-tactics';
+    wrap.className = 'guide-section guide-doc-section';
     wrap.innerHTML = isKo
       ? `
         <h3>정통 휘스트 6대 기본 원칙</h3>
@@ -393,8 +465,9 @@ export class GuideController {
       ['Peter / Echo', '하이-로우 신호', isKo ? '일반 무늬에 높은 숫자 다음 낮은 숫자로 트럼프 요청' : 'High-then-low plain follow signaling partner to lead trumps'],
       ['Duck', '덕킹 (양보)', isKo ? '최상위 카드를 아끼고 낮게 내어 주도권을 유지하는 수' : 'Intentionally losing a trick to preserve a high winner or control'],
     ];
-    const wrap = document.createElement('div');
-    wrap.className = 'guide-section';
+    const wrap = document.createElement('section');
+    wrap.id = 'guide-sec-glossary';
+    wrap.className = 'guide-section guide-doc-section';
     wrap.innerHTML = `
       <h3>${isKo ? '휘스트 영한 용어 사전' : 'English ↔ Korean Whist Glossary'}</h3>
       <table class="glossary-table">

@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#191c24" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" href="./favicon.ico" sizes="32x32" />
-  <link rel="stylesheet" href="./css/style.css?v=20261228g" />
+  <link rel="stylesheet" href="./css/style.css?v=20261228h" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -293,17 +293,17 @@
     </div>
   </div>
 
-  <!-- 4-Tab Visual Guide Full-Screen Page View -->
+  <!-- Single-Page Visual Guide with Sticky TOC & Printable Offline PDF Kit -->
   <div id="guide-modal" class="modal-backdrop page-view" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
     <div class="modal-card modal-guide page-view-sheet">
-      <header class="page-view-bar">
+      <header class="page-view-bar" id="guide-sticky-bar">
         <div class="page-view-bar-inner">
           <button type="button" id="btn-guide-close" class="btn-back-nav" aria-label="Back">← Back</button>
           <h2 id="guide-modal-title">Whist Visual Guide</h2>
-          <span class="page-view-spacer" aria-hidden="true"></span>
+          <a id="btn-guide-pdf" class="btn-pdf-nav" href="./assets/whist-offline-kit-en.pdf" target="_blank" rel="noopener noreferrer">Print PDF</a>
         </div>
         <div class="page-view-tabs-wrap">
-          <nav id="guide-tabs" class="guide-tabs" role="tablist"></nav>
+          <nav id="guide-tabs" class="guide-tabs" aria-label="Guide sections"></nav>
         </div>
       </header>
       <div class="page-view-content">
@@ -401,6 +401,16 @@
             <span id="s-sound-lbl">Sound Effects</span>
             <input type="checkbox" id="chk-sound" checked />
           </label>
+          <div class="setting-pdf-row">
+            <div class="setting-pdf-copy">
+              <strong id="s-pdf-lbl">Offline Guide &amp; Scorecard</strong>
+              <small id="s-pdf-sub">2-page printable US Letter PDF</small>
+            </div>
+            <div class="setting-pdf-actions">
+              <a id="btn-settings-pdf-view" class="btn btn-secondary btn-sm" href="./assets/whist-offline-kit-en.pdf" target="_blank" rel="noopener noreferrer">Print</a>
+              <a id="btn-settings-pdf-dl" class="btn btn-gold btn-sm" href="./assets/whist-offline-kit-en.pdf" download="whist-offline-kit-en.pdf">PDF</a>
+            </div>
+          </div>
         </div>
         <div class="settings-meta">
           <a href="https://wjkoh.com" target="_blank" rel="noopener noreferrer" id="s-author-link">Built by Woojong Koh</a>
@@ -420,6 +430,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261228g"></script>
+  <script type="module" src="./js/app.js?v=20261228h"></script>
 </body>
 </html>

@@ -1,18 +1,18 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261228g';
-import { sound } from './audio/sound.js?v=20261228g';
-import { bgm } from './audio/bgm.js?v=20261228g';
+import { TableGL } from './webgl/table-gl.js?v=20261228h';
+import { sound } from './audio/sound.js?v=20261228h';
+import { bgm } from './audio/bgm.js?v=20261228h';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261228g';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228g';
-import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228g';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228g';
+} from './ui/cards-svg.js?v=20261228h';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228h';
+import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228h';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228h';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -783,6 +783,28 @@ class WhistApp {
     document.getElementById('btn-bgm-next').textContent = t(L, 'btnNextTrack');
     this.updateBgmTrackLabel();
     document.getElementById('s-sound-lbl').textContent = t(L, 'settingSound');
+    const pdfHref = L === 'ko' ? './assets/whist-offline-kit-ko.pdf' : './assets/whist-offline-kit-en.pdf';
+    const pdfFile = L === 'ko' ? 'whist-offline-kit-ko.pdf' : 'whist-offline-kit-en.pdf';
+    const guidePdfBtn = document.getElementById('btn-guide-pdf');
+    if (guidePdfBtn) {
+      guidePdfBtn.textContent = t(L, 'btnPrintPdf');
+      guidePdfBtn.setAttribute('href', pdfHref);
+    }
+    const sPdfLbl = document.getElementById('s-pdf-lbl');
+    if (sPdfLbl) sPdfLbl.textContent = t(L, 'settingOfflinePdf');
+    const sPdfSub = document.getElementById('s-pdf-sub');
+    if (sPdfSub) sPdfSub.textContent = t(L, 'settingOfflinePdfSub');
+    const sPdfView = document.getElementById('btn-settings-pdf-view');
+    if (sPdfView) {
+      sPdfView.textContent = t(L, 'btnPrintShort');
+      sPdfView.setAttribute('href', pdfHref);
+    }
+    const sPdfDl = document.getElementById('btn-settings-pdf-dl');
+    if (sPdfDl) {
+      sPdfDl.textContent = t(L, 'btnPdfShort');
+      sPdfDl.setAttribute('href', pdfHref);
+      sPdfDl.setAttribute('download', pdfFile);
+    }
     document.getElementById('s-music-credit').textContent = t(L, 'musicCredit');
     document.getElementById('btn-settings-tutorial').textContent = t(L, 'btnReplayTutorial');
     document.getElementById('btn-settings-reset').textContent = t(L, 'btnResetScores');
