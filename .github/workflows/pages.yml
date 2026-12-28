@@ -32,6 +32,11 @@ jobs:
             cp -f "$GOROOT/misc/wasm/wasm_exec.js" ./web/wasm_exec.js
           fi
           ls -lh ./web/whist.wasm ./web/wasm_exec.js
+      - name: Stamp Build Revision & Date
+        run: |
+          REV="$(git rev-parse --short HEAD)"
+          DATE="$(git show -s --format=%cs HEAD)"
+          sed -i "s/rev-local · 2026-12-27/${REV} · ${DATE}/g" ./web/index.html
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact

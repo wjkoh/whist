@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227y';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261227z';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -146,7 +146,6 @@ export const STRINGS = {
     btnResetScores: 'Reset Match',
     footerAuthor: 'Built by Woojong Koh',
     footerOpenSource: 'GitHub',
-    footerAlsoPlay: 'Play Korean Mighty →',
 
     // Card Memory Tracker
     trackerTitle: 'Card Tracker',
@@ -315,7 +314,6 @@ export const STRINGS = {
     btnResetScores: '매치 초기화',
     footerAuthor: '제작: Woojong Koh',
     footerOpenSource: 'GitHub',
-    footerAlsoPlay: '한국형 마이티 →',
 
     // Card Memory Tracker
     trackerTitle: '카드 기록',
