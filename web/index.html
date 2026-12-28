@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#191c24" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" href="./favicon.ico" sizes="32x32" />
-  <link rel="stylesheet" href="./css/style.css?v=20261228f" />
+  <link rel="stylesheet" href="./css/style.css?v=20261228g" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -293,15 +293,22 @@
     </div>
   </div>
 
-  <!-- 4-Tab Visual Guide Modal -->
-  <div id="guide-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
-    <div class="modal-card modal-guide">
-      <div class="modal-header">
-        <h2 id="guide-modal-title">Whist Visual Guide</h2>
-        <button type="button" id="btn-guide-close" class="icon-close" aria-label="Close">×</button>
+  <!-- 4-Tab Visual Guide Full-Screen Page View -->
+  <div id="guide-modal" class="modal-backdrop page-view" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+    <div class="modal-card modal-guide page-view-sheet">
+      <header class="page-view-bar">
+        <div class="page-view-bar-inner">
+          <button type="button" id="btn-guide-close" class="btn-back-nav" aria-label="Back">← Back</button>
+          <h2 id="guide-modal-title">Whist Visual Guide</h2>
+          <span class="page-view-spacer" aria-hidden="true"></span>
+        </div>
+        <div class="page-view-tabs-wrap">
+          <nav id="guide-tabs" class="guide-tabs" role="tablist"></nav>
+        </div>
+      </header>
+      <div class="page-view-content">
+        <div id="guide-body" class="guide-body"></div>
       </div>
-      <nav id="guide-tabs" class="guide-tabs" role="tablist"></nav>
-      <div id="guide-body" class="guide-body"></div>
     </div>
   </div>
 
@@ -310,102 +317,109 @@
     <div class="modal-card modal-result" id="result-card"></div>
   </div>
 
-  <!-- Settings Modal -->
-  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="s-title">
-    <div class="modal-card modal-settings">
-      <div class="modal-header">
-        <h2 id="s-title">Settings</h2>
-        <button type="button" id="btn-settings-close" class="icon-close" aria-label="Close">×</button>
-      </div>
-      <div class="settings-list">
-        <div class="setting-row">
-          <span class="setting-label" id="s-diff-lbl">Bot Strength</span>
-          <div class="segmented" id="settings-diff-seg" role="group" aria-labelledby="s-diff-lbl">
-            <button type="button" data-diff="adaptive" class="active">Adaptive</button>
-            <button type="button" data-diff="casual">Casual</button>
-            <button type="button" data-diff="club">Club</button>
-            <button type="button" data-diff="master">Master</button>
+  <!-- Settings Full-Screen Page View -->
+  <div id="settings-modal" class="modal-backdrop page-view" role="dialog" aria-modal="true" aria-labelledby="s-title">
+    <div class="modal-card modal-settings page-view-sheet">
+      <header class="page-view-bar">
+        <div class="page-view-bar-inner page-view-bar-narrow">
+          <button type="button" id="btn-settings-close" class="btn-back-nav" aria-label="Back">← Back</button>
+          <h2 id="s-title">Settings</h2>
+          <span class="page-view-spacer" aria-hidden="true"></span>
+        </div>
+      </header>
+      <div class="page-view-content page-view-content-narrow">
+        <div class="settings-list">
+          <div class="setting-row">
+            <span class="setting-label" id="s-diff-lbl">Bot Strength</span>
+            <div class="segmented" id="settings-diff-seg" role="group" aria-labelledby="s-diff-lbl">
+              <button type="button" data-diff="adaptive" class="active">Adaptive</button>
+              <button type="button" data-diff="casual">Casual</button>
+              <button type="button" data-diff="club">Club</button>
+              <button type="button" data-diff="master">Master</button>
+            </div>
           </div>
-        </div>
-        <div class="setting-row">
-          <span class="setting-label" id="s-lang-lbl">Language</span>
-          <div class="segmented" id="settings-lang-seg" role="group" aria-labelledby="s-lang-lbl">
-            <button type="button" data-lang="en">English</button>
-            <button type="button" data-lang="ko">한국어</button>
+          <div class="setting-row">
+            <span class="setting-label" id="s-lang-lbl">Language</span>
+            <div class="segmented" id="settings-lang-seg" role="group" aria-labelledby="s-lang-lbl">
+              <button type="button" data-lang="en">English</button>
+              <button type="button" data-lang="ko">한국어</button>
+            </div>
           </div>
-        </div>
-        <div class="setting-row">
-          <span class="setting-label" id="s-speed-lbl">Bot Pace</span>
-          <div class="segmented" id="settings-speed-seg" role="group" aria-labelledby="s-speed-lbl">
-            <button type="button" data-speed="relaxed">Relaxed</button>
-            <button type="button" data-speed="normal">Normal</button>
-            <button type="button" data-speed="brisk">Brisk</button>
+          <div class="setting-row">
+            <span class="setting-label" id="s-speed-lbl">Bot Pace</span>
+            <div class="segmented" id="settings-speed-seg" role="group" aria-labelledby="s-speed-lbl">
+              <button type="button" data-speed="relaxed">Relaxed</button>
+              <button type="button" data-speed="normal">Normal</button>
+              <button type="button" data-speed="brisk">Brisk</button>
+            </div>
           </div>
-        </div>
-        <div class="setting-row">
-          <span class="setting-label" id="s-goal-lbl">Set Target</span>
-          <div class="segmented" id="settings-goal-seg" role="group" aria-labelledby="s-goal-lbl">
-            <button type="button" data-goal="5">5</button>
-            <button type="button" data-goal="7">7</button>
-            <button type="button" data-goal="10">10</button>
+          <div class="setting-row">
+            <span class="setting-label" id="s-goal-lbl">Set Target</span>
+            <div class="segmented" id="settings-goal-seg" role="group" aria-labelledby="s-goal-lbl">
+              <button type="button" data-goal="5">5</button>
+              <button type="button" data-goal="7">7</button>
+              <button type="button" data-goal="10">10</button>
+            </div>
           </div>
+          <label class="setting-toggle">
+            <span id="s-honors-lbl">Classic Honors (+2 / +4)</span>
+            <input type="checkbox" id="chk-honors" />
+          </label>
+          <label class="setting-toggle">
+            <span id="s-4c-lbl">4-Color Deck</span>
+            <input type="checkbox" id="chk-four-color" />
+          </label>
+          <label class="setting-toggle">
+            <span id="s-badges-lbl">Trump Badges</span>
+            <input type="checkbox" id="chk-badges" checked />
+          </label>
+          <label class="setting-toggle">
+            <span id="s-coach-lbl">AI Coach</span>
+            <input type="checkbox" id="chk-coach" checked />
+          </label>
+          <label class="setting-toggle">
+            <span id="s-hints-lbl">Rule Hints</span>
+            <input type="checkbox" id="chk-hints" checked />
+          </label>
+          <label class="setting-toggle">
+            <span id="s-two-tap-lbl">Two-Tap Confirm</span>
+            <input type="checkbox" id="chk-two-tap" />
+          </label>
+          <label class="setting-toggle">
+            <span id="s-crt-lbl">CRT Scanlines</span>
+            <input type="checkbox" id="chk-crt" />
+          </label>
+          <label class="setting-toggle">
+            <span id="s-bgm-lbl">Music</span>
+            <input type="checkbox" id="chk-bgm" checked />
+          </label>
+          <div class="setting-track-row" id="bgm-track-row">
+            <span class="track-now" id="s-bgm-track">♪ Gymnopédie No. 1 · Erik Satie</span>
+            <button type="button" id="btn-bgm-next" class="btn btn-secondary btn-sm">Next Track</button>
+          </div>
+          <label class="setting-toggle">
+            <span id="s-sound-lbl">Sound Effects</span>
+            <input type="checkbox" id="chk-sound" checked />
+          </label>
         </div>
-        <label class="setting-toggle">
-          <span id="s-honors-lbl">Classic Honors (+2 / +4)</span>
-          <input type="checkbox" id="chk-honors" />
-        </label>
-        <label class="setting-toggle">
-          <span id="s-4c-lbl">4-Color Deck</span>
-          <input type="checkbox" id="chk-four-color" />
-        </label>
-        <label class="setting-toggle">
-          <span id="s-badges-lbl">Trump Badges</span>
-          <input type="checkbox" id="chk-badges" checked />
-        </label>
-        <label class="setting-toggle">
-          <span id="s-coach-lbl">AI Coach</span>
-          <input type="checkbox" id="chk-coach" checked />
-        </label>
-        <label class="setting-toggle">
-          <span id="s-hints-lbl">Rule Hints</span>
-          <input type="checkbox" id="chk-hints" checked />
-        </label>
-        <label class="setting-toggle">
-          <span id="s-two-tap-lbl">Two-Tap Confirm</span>
-          <input type="checkbox" id="chk-two-tap" />
-        </label>
-        <label class="setting-toggle">
-          <span id="s-crt-lbl">CRT Scanlines</span>
-          <input type="checkbox" id="chk-crt" />
-        </label>
-        <label class="setting-toggle">
-          <span id="s-bgm-lbl">Music</span>
-          <input type="checkbox" id="chk-bgm" checked />
-        </label>
-        <div class="setting-track-row" id="bgm-track-row">
-          <span class="track-now" id="s-bgm-track">♪ Gymnopédie No. 1 · Erik Satie</span>
-          <button type="button" id="btn-bgm-next" class="btn btn-secondary btn-sm">Next Track</button>
+        <div class="settings-meta">
+          <a href="https://wjkoh.com" target="_blank" rel="noopener noreferrer" id="s-author-link">Built by Woojong Koh</a>
+          <span class="meta-sep">·</span>
+          <a href="https://github.com/wjkoh/whist" target="_blank" rel="noopener noreferrer" id="s-oss-link">GitHub</a>
+          <span class="meta-sep">·</span>
+          <span class="meta-rev" id="s-rev-meta">rev-local · 2026-12-27</span>
         </div>
-        <label class="setting-toggle">
-          <span id="s-sound-lbl">Sound Effects</span>
-          <input type="checkbox" id="chk-sound" checked />
-        </label>
+        <div class="settings-meta" id="s-music-credit">Music: Satie, Chopin, Debussy, Brahms &amp; Bach (Public Domain)</div>
       </div>
-      <div class="settings-footer">
-        <button type="button" id="btn-settings-tutorial" class="btn btn-gold">Tutorial</button>
-        <button type="button" id="btn-settings-reset" class="btn btn-ghost">Reset Match</button>
+      <div class="page-view-sticky-footer">
+        <div class="settings-footer">
+          <button type="button" id="btn-settings-tutorial" class="btn btn-gold">Tutorial</button>
+          <button type="button" id="btn-settings-reset" class="btn btn-ghost">Reset Match</button>
+        </div>
       </div>
-      <div class="settings-meta">
-        <a href="https://wjkoh.com" target="_blank" rel="noopener noreferrer" id="s-author-link">Built by Woojong Koh</a>
-        <span class="meta-sep">·</span>
-        <a href="https://github.com/wjkoh/whist" target="_blank" rel="noopener noreferrer" id="s-oss-link">GitHub</a>
-        <span class="meta-sep">·</span>
-        <span class="meta-rev" id="s-rev-meta">rev-local · 2026-12-27</span>
-      </div>
-      <div class="settings-meta" id="s-music-credit">Music: Satie, Chopin, Debussy, Brahms &amp; Bach (Public Domain)</div>
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261228f"></script>
+  <script type="module" src="./js/app.js?v=20261228g"></script>
 </body>
 </html>

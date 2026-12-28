@@ -8,9 +8,9 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js?v=20261228f';
-import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261228f';
-import { t } from '../i18n.js?v=20261228f';
+} from './cards-svg.js?v=20261228g';
+import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261228g';
+import { t } from '../i18n.js?v=20261228g';
 
 const GUIDE_TABS = {
   en: [
@@ -28,7 +28,7 @@ const GUIDE_TABS = {
 };
 
 export class GuideController {
-  constructor(modalEl, bodyEl, tabsEl, { getLang, getFourColor, onStartTutorial, onClose }) {
+  constructor(modalEl, bodyEl, tabsEl, { getLang, getFourColor, onStartTutorial, onClose, onTabChange }) {
     this.modalEl = modalEl;
     this.bodyEl = bodyEl;
     this.tabsEl = tabsEl;
@@ -36,19 +36,22 @@ export class GuideController {
     this.getFourColor = getFourColor;
     this.onStartTutorial = onStartTutorial;
     this.onClose = onClose;
+    this.onTabChange = onTabChange;
     this.activeTab = 'basics';
   }
 
   open(tab = 'basics') {
-    this.activeTab = tab;
+    const valid = GUIDE_TABS.en.some((x) => x.id === tab) ? tab : 'basics';
+    this.activeTab = valid;
     this.render();
     this.modalEl.classList.add('open');
+    this.modalEl.scrollTop = 0;
   }
 
-  close() {
+  close({ silent = false } = {}) {
     const wasOpen = this.modalEl.classList.contains('open');
     this.modalEl.classList.remove('open');
-    if (wasOpen && this.onClose) this.onClose();
+    if (wasOpen && !silent && this.onClose) this.onClose();
   }
 
   isOpen() {
@@ -71,6 +74,8 @@ export class GuideController {
       btn.addEventListener('click', () => {
         this.activeTab = tab.id;
         this.render();
+        this.modalEl.scrollTop = 0;
+        if (this.onTabChange) this.onTabChange(tab.id);
       });
       this.tabsEl.appendChild(btn);
     }

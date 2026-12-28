@@ -522,13 +522,29 @@ async function runSuite() {
     await cdp.touchTap('#btn-start-quick');
     await cdp.waitFor(`!document.getElementById('welcome-modal').classList.contains('open')`, 'resumed play');
 
-    // Guide & Tracker & BGM via touch
+    // Guide full-screen page view + URL view/tab sync + browser Back button + Tracker & BGM via touch
     await cdp.touchTap('#btn-guide');
     await cdp.waitFor(`document.getElementById('guide-modal').classList.contains('open')`, 'guide open');
+    await sleep(120);
+    await cdp.shot('whist-mobile-guide-page-664');
     const guideNoHScroll = await cdp.eval(`(() => { const c = document.querySelector('#guide-modal .modal-guide'); return c.scrollWidth <= c.clientWidth + 2; })()`);
-    assert(guideNoHScroll, 'Guide modal overflows horizontally on mobile');
+    assert(guideNoHScroll, 'Guide page view overflows horizontally on mobile');
+    const guideUrl1 = await cdp.eval(`window.location.search`);
+    assert(guideUrl1.includes('view=guide'), `Expected ?view=guide in URL, got ${guideUrl1}`);
+    await cdp.eval(`document.querySelectorAll('#guide-tabs .guide-tab')[1].click()`);
+    await sleep(80);
+    const guideUrl2 = await cdp.eval(`window.location.search`);
+    assert(guideUrl2.includes('view=guide') && guideUrl2.includes('tab=scoring'), `Expected ?view=guide&tab=scoring, got ${guideUrl2}`);
+    // Native browser Back button closes Guide and restores table URL
+    await cdp.eval(`window.history.back()`);
+    await cdp.waitFor(`!document.getElementById('guide-modal').classList.contains('open')`, 'guide closed via history.back()');
+    await cdp.waitFor(`!window.location.search.includes('view=')`, 'view param cleared after history.back()');
+    // Re-open Guide and close via sticky ← Back button
+    await cdp.touchTap('#btn-guide');
+    await cdp.waitFor(`document.getElementById('guide-modal').classList.contains('open')`, 'guide reopened');
     await cdp.touchTap('#btn-guide-close');
-    await cdp.waitFor(`!document.getElementById('guide-modal').classList.contains('open')`, 'guide closed');
+    await cdp.waitFor(`!document.getElementById('guide-modal').classList.contains('open')`, 'guide closed via back button');
+    await cdp.waitFor(`!window.location.search.includes('view=')`, 'view param cleared after back button');
 
     await cdp.touchTap('#btn-tracker');
     await cdp.waitFor(`!document.getElementById('tracker-drawer').classList.contains('hidden')`, 'tracker open');

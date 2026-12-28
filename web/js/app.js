@@ -1,18 +1,18 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261228f';
-import { sound } from './audio/sound.js?v=20261228f';
-import { bgm } from './audio/bgm.js?v=20261228f';
+import { TableGL } from './webgl/table-gl.js?v=20261228g';
+import { sound } from './audio/sound.js?v=20261228g';
+import { bgm } from './audio/bgm.js?v=20261228g';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261228f';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228f';
-import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228f';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228f';
+} from './ui/cards-svg.js?v=20261228g';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228g';
+import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228g';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228g';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -129,7 +129,15 @@ class WhistApp {
       {
         getLang: () => this.prefs.lang,
         getFourColor: () => this.prefs.fourColor,
-        onStartTutorial: () => this.startTutorial(),
+        onStartTutorial: () => {
+          this.syncViewToUrl(null, null, { push: false });
+          this.startTutorial();
+        },
+        onTabChange: (tab) => {
+          if (this.guide.isOpen()) {
+            this.syncViewToUrl('guide', tab, { push: false });
+          }
+        },
         onClose: () => {
           if (!document.getElementById('welcome-modal').classList.contains('open')) {
             this.advanceBotsIfNeeded();
@@ -169,9 +177,95 @@ class WhistApp {
       }
       const next = url.toString();
       if (next !== window.location.href) {
-        window.history.replaceState(null, '', next);
+        window.history.replaceState(window.history.state, '', next);
       }
     } catch {}
+  }
+
+  getUrlView() {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      const raw = (sp.get('view') || '').toLowerCase().trim();
+      const tab = (sp.get('tab') || '').toLowerCase().trim() || null;
+      if (raw === 'guide' || raw === 'settings') return { view: raw, tab };
+      return { view: null, tab: null };
+    } catch {
+      return { view: null, tab: null };
+    }
+  }
+
+  syncViewToUrl(view, tab = null, { push = false } = {}) {
+    try {
+      const url = new URL(window.location.href);
+      if (view === 'guide' || view === 'settings') {
+        url.searchParams.set('view', view);
+        if (view === 'guide' && tab && tab !== 'basics') {
+          url.searchParams.set('tab', tab);
+        } else {
+          url.searchParams.delete('tab');
+        }
+      } else {
+        url.searchParams.delete('view');
+        url.searchParams.delete('tab');
+      }
+      const next = url.toString();
+      const stateObj = view ? { appView: view, tab: tab || null } : null;
+      if (push && next !== window.location.href) {
+        window.history.pushState(stateObj, '', next);
+      } else if (next !== window.location.href || (view && window.history.state?.appView !== view)) {
+        window.history.replaceState(stateObj, '', next);
+      }
+    } catch {}
+  }
+
+  isAnyPageViewOpen() {
+    return (
+      this.guide.isOpen() ||
+      document.getElementById('settings-modal').classList.contains('open')
+    );
+  }
+
+  openPageView(view, tab = null, { fromHistory = false } = {}) {
+    const wasOpen = this.isAnyPageViewOpen();
+    if (view === 'guide') {
+      document.getElementById('settings-modal').classList.remove('open');
+      this.guide.open(tab || 'basics');
+      if (!fromHistory) {
+        this.syncViewToUrl('guide', this.guide.activeTab, { push: !wasOpen });
+      }
+    } else if (view === 'settings') {
+      this.guide.close({ silent: true });
+      const el = document.getElementById('settings-modal');
+      el.classList.add('open');
+      el.scrollTop = 0;
+      if (!fromHistory) {
+        this.syncViewToUrl('settings', null, { push: !wasOpen });
+      }
+    }
+  }
+
+  closePageView({ fromHistory = false, replaceOnly = false } = {}) {
+    const hadSettings = document.getElementById('settings-modal').classList.contains('open');
+    const hadGuide = this.guide.isOpen();
+    document.getElementById('settings-modal').classList.remove('open');
+    if (hadGuide) this.guide.close();
+    if (!hadSettings && !hadGuide) return;
+    if (!fromHistory) {
+      if (!replaceOnly && window.history.state?.appView) {
+        window.history.back();
+      } else {
+        this.syncViewToUrl(null, null, { push: false });
+      }
+    }
+  }
+
+  applyUrlView({ fromHistory = false } = {}) {
+    const { view, tab } = this.getUrlView();
+    if (view === 'guide' || view === 'settings') {
+      this.openPageView(view, tab, { fromHistory });
+    } else {
+      this.closePageView({ fromHistory });
+    }
   }
 
   loadPrefs() {
@@ -304,6 +398,7 @@ class WhistApp {
       if (!this.prefs.hasVisited) {
         this.openModal('welcome-modal');
         await this.startNewRound({ silent: true, pauseBots: true });
+        this.applyUrlView({ fromHistory: true });
         return;
       }
 
@@ -329,6 +424,7 @@ class WhistApp {
             this.advanceBotsIfNeeded();
             this.maybeAutoCoach();
           }
+          this.applyUrlView({ fromHistory: true });
           return;
         } catch {
           this.clearSession();
@@ -336,6 +432,7 @@ class WhistApp {
       }
 
       await this.startNewRound({ silent: true, pauseBots: false });
+      this.applyUrlView({ fromHistory: true });
     } catch (err) {
       document.getElementById('loading-text').textContent = t(this.prefs.lang, 'bannerEngineError', {
         msg: err.message,
@@ -360,8 +457,8 @@ class WhistApp {
     window.addEventListener('keydown', unlockAudio, { capture: true, passive: true });
 
     document.getElementById('btn-brand').addEventListener('click', () => this.openModal('welcome-modal'));
-    document.getElementById('btn-guide').addEventListener('click', () => this.guide.open('basics'));
-    document.getElementById('btn-guide-close').addEventListener('click', () => this.guide.close());
+    document.getElementById('btn-guide').addEventListener('click', () => this.openPageView('guide', 'basics'));
+    document.getElementById('btn-guide-close').addEventListener('click', () => this.closePageView());
     document.getElementById('btn-tracker').addEventListener('click', () => this.toggleTracker());
     document.getElementById('btn-coach').addEventListener('click', () => {
       this.setCoachEnabled(!this.prefs.coachOn, { userTriggered: true });
@@ -389,8 +486,9 @@ class WhistApp {
       this.savePrefs();
       this.applyPrefsToUI();
     });
-    document.getElementById('btn-settings').addEventListener('click', () => this.openModal('settings-modal'));
-    document.getElementById('btn-settings-close').addEventListener('click', () => this.closeModal('settings-modal'));
+    document.getElementById('btn-settings').addEventListener('click', () => this.openPageView('settings'));
+    document.getElementById('btn-settings-close').addEventListener('click', () => this.closePageView());
+    window.addEventListener('popstate', () => this.applyUrlView({ fromHistory: true }));
 
     document.querySelectorAll('[data-set-lang]').forEach((b) => {
       b.addEventListener('click', () => this.setLanguage(b.dataset.setLang));
@@ -428,7 +526,7 @@ class WhistApp {
       this.prefs.hasVisited = true;
       this.savePrefs();
       this.closeModal('welcome-modal');
-      this.guide.open('basics');
+      this.openPageView('guide', 'basics');
     });
 
     document.getElementById('btn-tut-exit').addEventListener('click', () => {
@@ -529,7 +627,7 @@ class WhistApp {
       this.applyPrefsToUI();
     });
     document.getElementById('btn-settings-tutorial').addEventListener('click', () => {
-      this.closeModal('settings-modal');
+      this.closePageView({ replaceOnly: true });
       this.startTutorial();
     });
     document.getElementById('btn-settings-reset').addEventListener('click', async () => {
@@ -544,9 +642,8 @@ class WhistApp {
       this.lastAiAdaptation = null;
       this.clearSession();
       this.savePrefs();
-      this.closeModal('settings-modal');
+      this.closePageView({ replaceOnly: true });
       this.closeModal('result-modal');
-      this.closeModal('guide-modal');
       this.closeModal('welcome-modal');
       this.tutorialMode = false;
       this.applyPrefsToUI();
@@ -555,23 +652,17 @@ class WhistApp {
       this.showBanner(t(this.prefs.lang, 'bannerReset'), 'jade', 2400);
     });
 
-    const guideEl = document.getElementById('guide-modal');
-    guideEl.addEventListener('click', (e) => {
-      if (e.target === guideEl) this.guide.close();
-    });
     const mtsStrip = document.getElementById('mobile-team-strip');
     mtsStrip?.addEventListener('click', () => {
       const leg = document.getElementById('mts-legend');
       if (leg) leg.classList.toggle('hidden');
     });
-    const settingsEl = document.getElementById('settings-modal');
-    settingsEl.addEventListener('click', (e) => {
-      if (e.target === settingsEl) this.closeModal('settings-modal');
-    });
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        this.guide.close();
-        this.closeModal('settings-modal');
+        if (this.isAnyPageViewOpen()) {
+          this.closePageView();
+          return;
+        }
         if (this.prefs.hasVisited) this.closeModal('welcome-modal');
         const tracker = document.getElementById('tracker-drawer');
         if (tracker && !tracker.classList.contains('hidden')) {
@@ -734,10 +825,15 @@ class WhistApp {
     document.getElementById('guide-modal-title').textContent = t(L, 'guideModalTitle');
     document.getElementById('tut-pill').textContent = t(L, 'tutBadge');
     document.getElementById('btn-tut-exit').textContent = t(L, 'tutExit');
-    const closeLbl = t(L, 'btnClose');
-    for (const id of ['btn-guide-close', 'btn-settings-close', 'btn-coach-close']) {
-      document.getElementById(id)?.setAttribute('aria-label', closeLbl);
+    const backLbl = t(L, 'btnBack');
+    for (const id of ['btn-guide-close', 'btn-settings-close']) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.textContent = backLbl;
+        el.setAttribute('aria-label', backLbl);
+      }
     }
+    document.getElementById('btn-coach-close')?.setAttribute('aria-label', t(L, 'btnClose'));
   }
 
   toggleTracker() {
@@ -1550,7 +1646,7 @@ class WhistApp {
       this.startNewRound();
     });
     card.querySelector('#btn-res-guide').addEventListener('click', () => {
-      this.guide.open('scoring');
+      this.openPageView('guide', 'scoring');
     });
 
     // Animate AI adaptation bar from previous level to new level
