@@ -9,9 +9,11 @@ Classic 4-player Partnership Whist in the browser, powered by a zero-dependency 
 **[Play at whist.wjkoh.com](https://whist.wjkoh.com/)** · **[한국어](https://whist.wjkoh.com/?lang=ko)**
 
 <p align="center">
-  <img src="docs/screenshots/desktop-play.png" alt="Whist desktop gameplay showing pixel-art cards, trump badges, zig-zag trick books, scoreboard, and AI tablemates" width="73%" />
+  <img src="docs/screenshots/desktop-play.png" alt="Whist desktop view showing Trick 5 of 13 with Hearts trump badges, a 3-trick zig-zag book stack, Set and Match scoreboard, adaptive AI meter, and on-demand Hint" width="73%" />
   &nbsp;
-  <img src="docs/screenshots/mobile-play.png" alt="Whist mobile gameplay layout" width="23%" />
+  <img src="docs/screenshots/mobile-play.png" alt="Whist mobile view showing Trick 5 of 13 with compact top scoreboard, partner avatars, played trick cards, and two-row touch hand" width="23%" />
+  <br />
+  <sub><b>Desktop:</b> Hearts trump badges, 3-trick zig-zag book stack, Set and Match scoreboard, adaptive AI meter, and Hint. &nbsp;·&nbsp; <b>Mobile:</b> Compact top scoreboard and two-row touch hand.</sub>
 </p>
 
 ## Highlights
