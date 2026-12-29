@@ -17,7 +17,7 @@ const GUIDE_TABS = {
     { id: 'basics', label: '1. Basics (60s)' },
     { id: 'scoring', label: '2. Scoring & Match' },
     { id: 'tactics', label: '3. Classic Tactics' },
-    { id: 'glossary', label: '4. EN ↔ 한국어' },
+    { id: 'glossary', label: '4. Glossary' },
   ],
   ko: [
     { id: 'basics', label: '1. 60초 핵심' },
@@ -469,7 +469,7 @@ export class GuideController {
     wrap.id = 'guide-sec-glossary';
     wrap.className = 'guide-section guide-doc-section';
     wrap.innerHTML = `
-      <h3>${isKo ? '휘스트 영한 용어 사전' : 'English ↔ Korean Whist Glossary'}</h3>
+      <h3>${isKo ? '휘스트 용어 사전' : 'Whist Glossary'}</h3>
       <table class="glossary-table">
         <thead>
           <tr>
