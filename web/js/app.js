@@ -11,7 +11,7 @@ import {
   createCardElement,
 } from './ui/cards-svg.js?v=20261228i';
 import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228i';
-import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228i';
+import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228i';
 import { pickWhistBanter } from './ui/banter.js?v=20261228i';
 import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228i';
 
@@ -1464,15 +1464,7 @@ class WhistApp {
 
   buildScoreLegendHtml(L, goal) {
     const g = goal || 5;
-    const oneSliceSvg = buildSetRingSvg({ filled: 1, total: g, won: false, team: 'us', size: 15 });
-    const fullSetSvg = buildSetRingSvg({ won: true, total: g, team: 'us', size: 15 });
-    return `
-      <span class="lg-item"><i class="lg-ico-trick" aria-hidden="true"></i>${t(L, 'legendTrick')} = ${oneSliceSvg}${t(L, 'legendPoint')}</span>
-      <span class="lg-arrow" aria-hidden="true">→</span>
-      <span class="lg-item">${fullSetSvg}${t(L, 'legendGame', { goal: g })}</span>
-      <span class="lg-arrow" aria-hidden="true">→</span>
-      <span class="lg-item"><span class="lg-ring-duo">${fullSetSvg}${fullSetSvg}</span> = <span class="lg-ico-rubber">${pixelTrophySvg(11)}</span><strong class="lg-win">${t(L, 'legendRubber')}</strong></span>
-    `;
+    return `<span class="lg-plain">${t(L, 'scoreLegendPlain', { goal: g })}</span>`;
   }
 
   // ==================== ROUND END SUMMARY ====================

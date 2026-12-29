@@ -37,6 +37,40 @@ go run ./cmd/whist-sim -games 200 -benchmark
 task dev
 ```
 
+## Play With AI Agents (Claude, ChatGPT, Antigravity)
+
+`whist-mcp` exposes the pure Go rules and PIMC AI engine as an MCP server so you can play Whist directly inside Claude Desktop, Claude Code, Antigravity (`agy`), Cursor, Codex, or self-hosted ChatGPT / Claude web integrations. The Go engine holds all hidden cards and enforces every rule.
+
+### Local `stdio` MCP (Claude Desktop, Antigravity, Cursor, Claude Code)
+
+```bash
+go install github.com/wjkoh/whist/cmd/whist-mcp@latest
+```
+
+Add to your MCP client config:
+
+```json
+{
+  "mcpServers": {
+    "whist": {
+      "command": "whist-mcp"
+    }
+  }
+}
+```
+
+An agent skill is also included at [`skills/whist/SKILL.md`](skills/whist/SKILL.md).
+
+### Self-Hosted Streamable HTTP MCP & OpenAPI (Claude.ai / ChatGPT Actions)
+
+Run the same binary in HTTP mode for stateless AES-GCM `game_token` play with zero database:
+
+```bash
+WHIST_TOKEN_KEY="replace-with-strong-secret" whist-mcp --http :8080
+```
+
+Endpoints exposed: `POST /mcp` (Streamable HTTP MCP), `GET /openapi.json` (OpenAPI 3.1 schema for ChatGPT Actions), `POST /v1/games*`, and `GET /healthz`.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).

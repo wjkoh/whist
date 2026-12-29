@@ -95,10 +95,7 @@ export const STRINGS = {
     matchRoadRule: '{goal} pts = 1 Set · First to 2 Sets wins Match',
     matchPtsRatio: '{cur}/{goal} pts',
     matchGamesRatio: '{g}/2 Sets',
-    legendTrick: '7th+',
-    legendPoint: '1pt',
-    legendGame: '1 Set ({goal}pt)',
-    legendRubber: 'Match Win!',
+    scoreLegendPlain: 'Each trick past 6 = 1 pt · {goal} pts = 1 Set · 2 Sets = Match Win',
 
     // Banners & Hints
     bannerTurnUp: '{dealer} turned up {card} · {suit} is trump',
@@ -294,10 +291,7 @@ export const STRINGS = {
     matchRoadRule: '{goal}점 = 1세트 · 먼저 2세트 따면 매치 승리',
     matchPtsRatio: '{cur}/{goal}점',
     matchGamesRatio: '{g}/2세트',
-    legendTrick: '7트릭+',
-    legendPoint: '1점',
-    legendGame: '1세트({goal}점)',
-    legendRubber: '매치 승리!',
+    scoreLegendPlain: '7트릭부터 1점 · {goal}점 = 1세트 · 2세트 선취 = 매치 승리',
 
     // Banners & Hints
     bannerTurnUp: '{dealer} 공개 카드 {card} · 트럼프 {suit}',
