@@ -505,10 +505,15 @@ async function runSuite() {
     assert(postReset.matchZero, `Match score not zeroed after reset`);
     assert(postReset.bannerVisible && postReset.bannerText && !postReset.bannerText.includes('{'), `Expected reset confirmation banner, got: ${JSON.stringify(postReset)}`);
 
-    // Verify AI Coach still refreshes cleanly after Reset Match (no coachPending race lock)
+    // Verify clean default (zero spoilers) after Reset Match, and on-demand tap-to-reveal Hint chip works cleanly
     await cdp.waitFor(`window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy`, 'seat 0 turn after reset');
-    await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'AI coach auto-pop after reset');
-    console.log(`  ✓ Reset Match worked via zero-scroll touch tap ("${postReset.bannerText}") & AI Coach refreshed`);
+    const hintDefaultClean = await cdp.eval(`document.getElementById('coach-popover').classList.contains('hidden') && !document.getElementById('btn-coach').disabled`);
+    assert(hintDefaultClean, 'Quick Play must start clean (Coach hidden by default, Hint chip enabled)');
+    await cdp.touchTap('#btn-coach');
+    await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'Hint chip revealed coach after reset');
+    await cdp.touchTap('#btn-coach');
+    await cdp.waitFor(`document.getElementById('coach-popover').classList.contains('hidden')`, 'Hint chip dismissed coach on second tap');
+    console.log(`  ✓ Reset Match worked ("${postReset.bannerText}") & tap-to-reveal Hint chip verified`);
 
     // 3. Touch tests for Replay Tutorial, Brand Welcome Re-open, Guide, Tracker, BGM
     console.log('\n[Test 3] Real touch taps: Replay Tutorial, Brand Welcome, Guide, Tracker, BGM...');

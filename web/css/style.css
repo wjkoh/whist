@@ -1537,6 +1537,45 @@ button,
   flex-shrink: 0;
 }
 
+.player-meta-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Unified Tap-to-Reveal Hint Chip (Desktop + Mobile) */
+.hint-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 11px;
+  background: linear-gradient(180deg, #1b314d 0%, #122036 100%);
+  border: 3px solid #2d7db5;
+  box-shadow: inset 1.5px 1.5px 0 rgba(140, 212, 255, 0.35), 0 4px 0 var(--ink-outline);
+  color: var(--cyan-bright);
+  font-family: var(--font-px);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s steps(3), filter 0.12s ease;
+}
+.hint-chip:active:not(:disabled) { transform: translateY(2px); }
+.hint-chip:disabled { opacity: 0.42; cursor: default; filter: grayscale(0.4); }
+@media (hover: hover) and (pointer: fine) {
+  .hint-chip:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-1px); }
+}
+.hint-chip.active {
+  background: var(--cyan);
+  border-color: var(--cyan-bright);
+  color: #ffffff;
+  outline: 2px solid var(--cyan-bright);
+  box-shadow: inset 2px 2px 0 var(--cyan-bright), 0 4px 0 var(--ink-outline);
+}
+
 .player-meta {
   padding: 10px 13px;
   background: var(--chassis);
@@ -2441,6 +2480,19 @@ button,
 
   .player-dock { padding: 0 6px max(8px, env(safe-area-inset-bottom)); flex-shrink: 0; }
   .player-area { gap: 3px; }
+  .player-meta-bar { gap: 6px; }
+  .hint-chip {
+    height: 24px;
+    padding: 0 8px;
+    gap: 3px;
+    font-size: 10.5px;
+    border-width: 1.5px;
+    box-shadow: none;
+  }
+  .hint-chip.active {
+    outline-width: 1.5px;
+    box-shadow: none;
+  }
   .player-meta {
     padding: 2px 9px;
     gap: 6px;

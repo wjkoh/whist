@@ -238,10 +238,11 @@ async function playCompleteHandAsHuman(cdp, { midShotName = null } = {}) {
         }
       }
 
-      // Verify AI Coach auto-shows by default on Tricks 1 and 5, and respects manual OFF toggle on Trick 8 -> back ON on Trick 10
+      // Verify AI Coach auto-shows in Tutorial on Tricks 1 & 5, dismisses per-turn on Trick 8, and on-demand tap-to-reveal works cleanly in normal play
       let playedViaCoach = false;
-      if (snap.trick === 1 || snap.trick === 5) {
-        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'auto coach popover');
+      const isTut = await cdp.eval(`window.__whistApp.tutorialMode === true`);
+      if (isTut && (snap.trick === 1 || snap.trick === 5)) {
+        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'auto coach popover in tutorial');
         const body = await cdp.eval(`document.getElementById('coach-body').textContent`);
         assert(body && !body.includes('{'), `Bad coach text: ${body}`);
         stats.coachUsed++;
@@ -251,18 +252,15 @@ async function playCompleteHandAsHuman(cdp, { midShotName = null } = {}) {
           el.click();
           return true;
         })()`);
-      } else if (snap.trick === 8) {
-        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'coach on before manual off');
+      } else if (isTut && snap.trick === 8) {
+        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'tutorial coach on before dismiss');
         await cdp.click('#btn-coach');
-        await cdp.waitFor(`document.getElementById('coach-popover').classList.contains('hidden')`, 'coach manually turned off');
-        const isOff = await cdp.eval(`window.__whistApp.prefs.coachOn === false`);
-        assert(isOff, 'AI Coach must turn off when user clicks toggle');
-      } else if (snap.trick === 9) {
-        await sleep(220);
-        const stayedOff = await cdp.eval(`document.getElementById('coach-popover').classList.contains('hidden') && window.__whistApp.prefs.coachOn === false`);
-        assert(stayedOff, 'AI Coach must stay off across turns once turned off manually');
+        await cdp.waitFor(`document.getElementById('coach-popover').classList.contains('hidden')`, 'tutorial coach dismissed for trick 8');
+      } else if (!isTut && snap.trick === 1) {
+        const cleanDefault = await cdp.eval(`document.getElementById('coach-popover').classList.contains('hidden') && window.__whistApp.prefs.autoCoach === false`);
+        assert(cleanDefault, 'Normal play must start with zero-spoiler hidden coach');
         await cdp.click('#btn-coach');
-        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'coach manually turned back on');
+        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'on-demand Hint chip revealed coach');
         stats.coachUsed++;
         playedViaCoach = await cdp.eval(`(() => {
           const el = document.querySelector('#player-hand .playing-card.card-coach:not(.card-illegal)');
@@ -270,6 +268,10 @@ async function playCompleteHandAsHuman(cdp, { midShotName = null } = {}) {
           el.click();
           return true;
         })()`);
+      } else if (!isTut && snap.trick === 2) {
+        await sleep(160);
+        const autoReset = await cdp.eval(`document.getElementById('coach-popover').classList.contains('hidden')`);
+        assert(autoReset, 'On-demand Hint must auto-hide on the next trick');
       }
 
       if (!playedViaCoach) {
