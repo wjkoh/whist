@@ -1,8 +1,8 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261229c';
-import { sound } from './audio/sound.js?v=20261229c';
-import { bgm } from './audio/bgm.js?v=20261229c';
+import { TableGL } from './webgl/table-gl.js?v=20261229d';
+import { sound } from './audio/sound.js?v=20261229d';
+import { bgm } from './audio/bgm.js?v=20261229d';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
@@ -13,11 +13,11 @@ import {
   suitPixelSvg,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261229c';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229c';
-import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229c';
-import { pickWhistBanter } from './ui/banter.js?v=20261229c';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229c';
+} from './ui/cards-svg.js?v=20261229d';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229d';
+import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229d';
+import { pickWhistBanter } from './ui/banter.js?v=20261229d';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229d';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -42,7 +42,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261229c');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261229d');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
