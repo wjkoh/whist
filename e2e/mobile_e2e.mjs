@@ -460,10 +460,13 @@ async function runSuite() {
 
     await cdp.touchTap('#btn-settings');
     await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'settings open');
-    await sleep(220);
+    await sleep(150);
+    // Scroll natural full-screen Settings page to the bottom footer buttons (like a real user)
+    await cdp.eval(`(() => { const m = document.getElementById('settings-modal'); m.scrollTop = m.scrollHeight; })()`);
+    await sleep(120);
     await cdp.shot('whist-mobile-settings-664');
 
-    // Verify BOTH footer action buttons are immediately visible inside viewport without scrolling
+    // Verify BOTH natural bottom footer action buttons are visible and tappable after scrolling
     const footerCheck = await cdp.eval(`(() => {
       return ['#btn-settings-tutorial', '#btn-settings-reset'].map(sel => {
         const el = document.querySelector(sel);
@@ -477,7 +480,7 @@ async function runSuite() {
       });
     })()`);
     for (const btn of footerCheck) {
-      assert(btn.inView && btn.hittable, `Settings button ${btn.sel} not immediately tappable without scrolling: ${JSON.stringify(btn)}`);
+      assert(btn.inView && btn.hittable, `Settings button ${btn.sel} not tappable at bottom of Settings page: ${JSON.stringify(btn)}`);
     }
 
     // Real finger tap on Reset Match!
@@ -511,6 +514,8 @@ async function runSuite() {
     console.log('\n[Test 3] Real touch taps: Replay Tutorial, Brand Welcome, Guide, Tracker, BGM...');
     await cdp.touchTap('#btn-settings');
     await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'settings open 2');
+    await cdp.eval(`(() => { const m = document.getElementById('settings-modal'); m.scrollTop = m.scrollHeight; })()`);
+    await sleep(80);
     await cdp.touchTap('#btn-settings-tutorial');
     await cdp.waitFor(`!document.getElementById('tutorial-banner').classList.contains('hidden')`, 'tutorial active');
     await cdp.touchTap('#btn-tut-exit');

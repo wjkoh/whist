@@ -74,7 +74,10 @@
         <div class="match-box" id="match-box" aria-label="Match progress">
           <div class="sb-sec-head">
             <span id="sb-match-lbl">Match</span>
-            <span class="sb-sec-sub" id="sb-match-sub">5pt→★ · 2★🏆</span>
+            <span class="sb-sec-actions">
+              <span class="sb-sec-sub" id="sb-match-sub">2 Sets 🏆</span>
+              <button type="button" id="btn-sb-legend" class="sb-info-btn" aria-label="Toggle scoring legend" aria-expanded="false">?</button>
+            </span>
           </div>
           <div class="match-vis-row" id="m-row-us">
             <strong class="m-us" id="m-us-name">Us</strong>
@@ -88,7 +91,7 @@
             <span class="m-pts-ratio" id="m-them-pts">0/5</span>
             <span class="m-rubbers hidden" id="m-them-rubbers"></span>
           </div>
-          <div class="score-legend-bar" id="sb-legend"></div>
+          <div class="score-legend-bar hidden" id="sb-legend"></div>
         </div>
       </div>
 
@@ -412,6 +415,10 @@
             </div>
           </div>
         </div>
+        <div class="settings-footer settings-footer-flow">
+          <button type="button" id="btn-settings-tutorial" class="btn btn-gold">Tutorial</button>
+          <button type="button" id="btn-settings-reset" class="btn btn-ghost">Reset Match</button>
+        </div>
         <div class="settings-meta">
           <a href="https://wjkoh.com" target="_blank" rel="noopener noreferrer" id="s-author-link">Built by Woojong Koh</a>
           <span class="meta-sep">·</span>
@@ -420,12 +427,6 @@
           <span class="meta-rev" id="s-rev-meta">rev-local · 2026-12-27</span>
         </div>
         <div class="settings-meta" id="s-music-credit">Music: Satie, Chopin, Debussy, Brahms &amp; Bach (Public Domain)</div>
-      </div>
-      <div class="page-view-sticky-footer">
-        <div class="settings-footer">
-          <button type="button" id="btn-settings-tutorial" class="btn btn-gold">Tutorial</button>
-          <button type="button" id="btn-settings-reset" class="btn btn-ghost">Reset Match</button>
-        </div>
       </div>
     </div>
   </div>

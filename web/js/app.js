@@ -657,6 +657,14 @@ class WhistApp {
       const leg = document.getElementById('mts-legend');
       if (leg) leg.classList.toggle('hidden');
     });
+    const sbLegendBtn = document.getElementById('btn-sb-legend');
+    sbLegendBtn?.addEventListener('click', () => {
+      const leg = document.getElementById('sb-legend');
+      if (!leg) return;
+      const open = leg.classList.toggle('hidden') === false;
+      sbLegendBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      sbLegendBtn.classList.toggle('active', open);
+    });
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (this.isAnyPageViewOpen()) {
@@ -1518,7 +1526,6 @@ class WhistApp {
     const usRoadRings = buildSetRingsPairHtml(m.games[0], m.points[0], m.gameGoal, 'us', 24);
     const themRoadRings = buildSetRingsPairHtml(m.games[1], m.points[1], m.gameGoal, 'them', 24);
     const roadNote = this.getMatchGoalNote(m, L);
-    const legendHtml = this.buildScoreLegendHtml(L, m.gameGoal);
 
     if (res.rubberWonBy >= 0) {
       const rub = this.lastRubberSummary || {
@@ -1620,7 +1627,7 @@ class WhistApp {
           <div class="result-road-box">
             <div class="rrb-head">
               <span>${t(L, 'sbMatchLabel')}</span>
-              <span class="rrb-rule">${t(L, 'matchRoadCompact', { goal: m.gameGoal })}</span>
+              <span class="rrb-rule">${t(L, 'matchSetsShort')}</span>
             </div>
             <div class="rrb-row">
               <strong class="rrb-team is-us">${t(L, 'teamUsShort')}</strong>
@@ -1637,7 +1644,6 @@ class WhistApp {
               <span class="rrb-stat">${t(L, 'matchGamesRatio', { g: m.games[1] })}</span>
             </div>
             <div class="result-road-note">${roadNote}</div>
-            <div class="score-legend-bar">${legendHtml}</div>
           </div>
           ${honorsLine}
         </div>
@@ -1857,7 +1863,7 @@ class WhistApp {
     document.getElementById('sb-hand-lbl').textContent = t(L, 'sbHandLabel');
     document.getElementById('sb-hand-sub').textContent = t(L, 'sbHandBook');
     document.getElementById('sb-match-lbl').textContent = t(L, 'sbMatchLabel');
-    document.getElementById('sb-match-sub').textContent = t(L, 'matchRoadCompact', { goal: m.gameGoal || 5 });
+    document.getElementById('sb-match-sub').textContent = t(L, 'matchSetsShort');
 
     // 13-Trick Visual Tug-of-War (pure pips + color-coded counts)
     const usTricks = s.tricksWonByTeam[0];
