@@ -95,7 +95,9 @@ class CDPBrowser {
     this.nextId = 1;
     this.pending = new Map();
     this.consoleErrors = [];
+    this.consoleWarnings = [];
     this.pageExceptions = [];
+    this.workerErrors = [];
     this.failedRequests = [];
 
     ws.onmessage = (ev) => {
@@ -107,11 +109,28 @@ class CDPBrowser {
         else resolve(msg.result);
         return;
       }
+      if (msg.method === 'Target.attachedToTarget') {
+        const sid = msg.params?.sessionId;
+        if (sid) {
+          this.send('Runtime.enable', {}, sid).catch(() => {});
+        }
+        return;
+      }
+      const fromWorker = !!msg.sessionId;
       if (msg.method === 'Runtime.exceptionThrown') {
         const d = msg.params.exceptionDetails;
-        this.pageExceptions.push(`${d.text || 'Exception'} ${d.exception?.description || ''}`.trim());
-      } else if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') {
-        this.consoleErrors.push(msg.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
+        const text = `${d.text || 'Exception'} ${d.exception?.description || ''}`.trim();
+        if (fromWorker) this.workerErrors.push(`Worker exception: ${text}`);
+        else this.pageExceptions.push(text);
+      } else if (msg.method === 'Runtime.consoleAPICalled') {
+        const text = msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ');
+        if (msg.params.type === 'error') {
+          if (fromWorker) this.workerErrors.push(`Worker console.error: ${text}`);
+          else this.consoleErrors.push(text);
+        } else if (msg.params.type === 'warning') {
+          if (fromWorker) this.workerErrors.push(`Worker console.warn: ${text}`);
+          else this.consoleWarnings.push(text);
+        }
       } else if (msg.method === 'Network.responseReceived') {
         const resp = msg.params.response;
         if (resp.status >= 400 && !resp.url.endsWith('/favicon.ico')) {
@@ -121,11 +140,12 @@ class CDPBrowser {
     };
   }
 
-  send(method, params = {}) {
+  send(method, params = {}, sessionId = null) {
     const id = this.nextId++;
+    const payload = sessionId ? { id, sessionId, method, params } : { id, method, params };
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.ws.send(JSON.stringify({ id, method, params }));
+      this.ws.send(JSON.stringify(payload));
     });
   }
 
@@ -350,6 +370,7 @@ async function runSuite() {
 
     await cdp.send('Page.enable');
     await cdp.send('Runtime.enable');
+    await cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     await cdp.send('Network.enable');
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 2, mobile: false });
 
@@ -563,7 +584,9 @@ async function runSuite() {
     console.log('✓ [7/7] Verified deep-link Guide Back navigation and corrupted localStorage recovery');
 
     assert(cdp.consoleErrors.length === 0, `Console errors:\n${cdp.consoleErrors.join('\n')}`);
+    assert(cdp.consoleWarnings.length === 0, `Console warnings:\n${cdp.consoleWarnings.join('\n')}`);
     assert(cdp.pageExceptions.length === 0, `Page exceptions:\n${cdp.pageExceptions.join('\n')}`);
+    assert(cdp.workerErrors.length === 0, `Web Worker errors:\n${cdp.workerErrors.join('\n')}`);
     assert(cdp.failedRequests.length === 0, `Failed HTTP requests:\n${cdp.failedRequests.join('\n')}`);
 
     console.log('\nALL WHIST REAL-WORLD HUMAN-PLAY E2E TESTS PASSED WITH ZERO ERRORS!\n');

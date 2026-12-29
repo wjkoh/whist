@@ -13,9 +13,10 @@ tasks:
       - go test -race -count=1 ./...
 
   test:e2e:
-    desc: Run EN/KO audit plus real-world headless Chrome desktop and mobile touch E2E tests
+    desc: Run static HTML/JS/CSS validation, EN/KO audit, and headless Chrome desktop + mobile E2E tests
     deps: ["build:wasm"]
     cmds:
+      - node ./e2e/static_validate.mjs
       - node ./e2e/i18n_audit.mjs
       - node ./e2e/play_e2e.mjs
       - node ./e2e/mobile_e2e.mjs
