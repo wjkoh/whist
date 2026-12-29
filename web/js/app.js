@@ -1,19 +1,23 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261228j';
-import { sound } from './audio/sound.js?v=20261228j';
-import { bgm } from './audio/bgm.js?v=20261228j';
+import { TableGL } from './webgl/table-gl.js?v=20261229a';
+import { sound } from './audio/sound.js?v=20261229a';
+import { bgm } from './audio/bgm.js?v=20261229a';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
+  RANK_LABELS,
   cardSuit,
+  cardRank,
+  suitColorClass,
+  suitPixelSvg,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261228j';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228j';
-import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228j';
-import { pickWhistBanter } from './ui/banter.js?v=20261228j';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228j';
+} from './ui/cards-svg.js?v=20261229a';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229a';
+import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229a';
+import { pickWhistBanter } from './ui/banter.js?v=20261229a';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229a';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -38,7 +42,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261228j');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261229a');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -2198,10 +2202,13 @@ class WhistApp {
     const meta = `${t(L, 'roundLabel', { n: s.roundNumber })} · ${t(L, 'trickLabel', { n: s.trickNumber })}`;
     document.getElementById('hud-round-meta').textContent = meta;
 
-    const suitLabel = `${SUIT_SYMBOLS[s.trumpSuit]} ${SUIT_NAMES[L][s.trumpSuit]}`;
-    document.getElementById('trump-text').innerHTML = `<span class="c-giruda">${suitLabel}</span>`;
+    const suitName = SUIT_NAMES[L][s.trumpSuit];
+    const suitCls = suitColorClass(s.trumpSuit, this.prefs.fourColor);
+    const deskPip = `<span class="suit-pip-chip ${suitCls}" aria-hidden="true">${suitPixelSvg(s.trumpSuit, 13)}</span>`;
+    const mobPip = `<span class="suit-pip-chip is-compact ${suitCls}" aria-hidden="true">${suitPixelSvg(s.trumpSuit, 9)}</span>`;
+    document.getElementById('trump-text').innerHTML = `<span class="c-giruda">${deskPip}<span>${suitName}</span></span>`;
     const mtsTrump = document.getElementById('mts-trump');
-    if (mtsTrump) mtsTrump.textContent = suitLabel;
+    if (mtsTrump) mtsTrump.innerHTML = `${mobPip}<span>${suitName}</span>`;
 
     // Show mini face-up Turn-Up card in the HUD during Trick 1!
     const miniSlot = document.getElementById('turnup-mini-slot');
@@ -2379,10 +2386,13 @@ class WhistApp {
         : '';
       const dealerBadge =
         s.dealer === p ? `<span class="role-badge role-dealer">${t(L, 'roleDealer')}</span>` : '';
-      const turnUpTag =
-        s.turnUpVisible && s.dealer === p
-          ? `<span class="turnup-chip">${formatCardText(s.turnUpCard)}</span>`
-          : '';
+      let turnUpTag = '';
+      if (s.turnUpVisible && s.dealer === p && s.turnUpCard >= 0) {
+        const tuSuit = cardSuit(s.turnUpCard);
+        const tuRank = cardRank(s.turnUpCard);
+        const tuCls = suitColorClass(tuSuit, this.prefs.fourColor);
+        turnUpTag = `<span class="turnup-chip ${tuCls}" aria-label="${formatCardText(s.turnUpCard)}" title="${formatCardText(s.turnUpCard)}"><span class="chip-suit" aria-hidden="true">${suitPixelSvg(tuSuit, 10)}</span><span class="chip-rank">${RANK_LABELS[tuRank]}</span></span>`;
+      }
 
       const handLen = (s.hands[p] || []).length;
       const backsHtml = Array.from({ length: Math.min(handLen, 13) })
