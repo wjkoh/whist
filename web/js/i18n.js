@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261229a';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261229b';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -284,7 +284,7 @@ export const STRINGS = {
     sbMatchLabel: '매치',
     teamUsShort: '우리 팀',
     teamThemShort: '상대 팀',
-    rolePartner: '파트너',
+    rolePartner: '우리 팀',
     roleDealer: '딜러',
     tricksWonTooltip: '{n}트릭 획득',
     tricksWonTooltipOne: '1트릭 획득',

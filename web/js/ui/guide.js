@@ -8,9 +8,9 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js?v=20261229a';
-import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261229a';
-import { t } from '../i18n.js?v=20261229a';
+} from './cards-svg.js?v=20261229b';
+import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261229b';
+import { t } from '../i18n.js?v=20261229b';
 
 const GUIDE_TABS = {
   en: [
