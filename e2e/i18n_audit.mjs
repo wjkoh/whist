@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STRINGS } from '../web/js/i18n.js';
+import { pickWhistBanter, WHIST_POKE_LINES } from '../web/js/ui/banter.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -74,4 +75,23 @@ assert(missingKeys.length === 0, `Referenced keys missing in i18n.js: ${missingK
 const unusedKeys = enKeys.filter((k) => !referenced.has(k));
 assert(unusedKeys.length === 0, `Unused dead keys in i18n.js: ${unusedKeys.join(', ')}`);
 
-console.log(`✅ Whist i18n audit passed (${enKeys.length} EN/KO keys, 0 missing, 0 unused, 100% placeholder parity)`);
+// 4. Bot avatar banter parity & zero-placeholder integrity
+for (const lang of ['en', 'ko']) {
+  for (const seat of [1, 2, 3]) {
+    assert(WHIST_POKE_LINES[lang][seat]?.length === 3, `Missing poke lines for seat ${seat} (${lang})`);
+    const scenarios = [
+      { state: { trumpSuit: 1, dealer: seat, turnUpVisible: true, turnUpCard: 20, currentPlayer: 0, tricksWonByTeam: [0, 0], tricksWonBySeat: [0, 0, 0, 0], completedTricks: [], currentTrick: [], match: { points: [0, 0], games: [0, 0], gameGoal: 5 } }, aiLevel: 50, pokeCount: 1 },
+      { state: { trumpSuit: 0, dealer: 0, turnUpVisible: false, currentPlayer: 0, tricksWonByTeam: [8, 2], tricksWonBySeat: [4, 1, 4, 1], completedTricks: Array(10).fill({}), currentTrick: [], match: { points: [4, 1], games: [1, 0], gameGoal: 5 } }, aiLevel: 75, pokeCount: 1 },
+      { state: { trumpSuit: 2, dealer: 0, turnUpVisible: false, currentPlayer: seat, tricksWonByTeam: [2, 7], tricksWonBySeat: [1, 4, 1, 3], completedTricks: Array(9).fill({}), currentTrick: [{ player: 0, card: 2 }, { player: seat, card: 28 }], trickLeadSuit: 0, match: { points: [1, 4], games: [0, 1], gameGoal: 5 } }, aiLevel: 30, currentTrickWinner: seat, pokeCount: 1 },
+      { state: { trumpSuit: 3, dealer: 0, turnUpVisible: false, currentPlayer: 0, tricksWonByTeam: [5, 5], tricksWonBySeat: [3, 2, 2, 3], completedTricks: Array(10).fill({}), currentTrick: [], match: { points: [0, 0], games: [0, 0], gameGoal: 5 } }, aiLevel: 50, pokeCount: 3 },
+      { state: { trumpSuit: 3, dealer: 0, turnUpVisible: false, currentPlayer: 0, tricksWonByTeam: [5, 5], tricksWonBySeat: [3, 2, 2, 3], completedTricks: Array(10).fill({}), currentTrick: [], match: { points: [0, 0], games: [0, 0], gameGoal: 5 } }, aiLevel: 50, pokeCount: 5 },
+    ];
+    for (const ctx of scenarios) {
+      const line = pickWhistBanter(seat, ctx, lang);
+      assert(typeof line === 'string' && line.trim().length > 0, `Empty banter for seat ${seat} (${lang})`);
+      assert(!/\{[a-zA-Z0-9_]+\}/.test(line), `Unresolved placeholder in banter (${lang}): ${line}`);
+    }
+  }
+}
+
+console.log(`✅ Whist i18n & banter audit passed (${enKeys.length} EN/KO keys, 0 missing, 0 unused, 100% placeholder parity)`);

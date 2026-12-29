@@ -131,6 +131,16 @@ class SoundEngine {
     this.tone(440, 0.055, { type: 'square', gain: 0.035, endFreq: 660 });
   }
 
+  avatarPoke(pokeCount = 1) {
+    if (pokeCount >= 3) {
+      this.tone(660, 0.045, { type: 'square', gain: 0.032, endFreq: 880 });
+      this.tone(880, 0.06, { type: 'square', gain: 0.032, delay: 0.055, endFreq: 1175 });
+    } else {
+      this.tone(540, 0.045, { type: 'triangle', gain: 0.055, endFreq: 760 });
+      this.tone(760, 0.05, { type: 'square', gain: 0.022, delay: 0.045, endFreq: 920 });
+    }
+  }
+
   trumpThud() {
     this.noiseBurst(0.07, { cutoff: 1400, gain: 0.085 });
     this.tone(160, 0.12, { type: 'square', gain: 0.06, endFreq: 64 });

@@ -837,6 +837,75 @@ async function runSuite() {
     assert(enOverrideState.lang === 'en' && !enOverrideState.search.includes('lang='), `Failed ?lang=en override: ${JSON.stringify(enOverrideState)}`);
     console.log('  ✓ ?lang=ko, ?lang=en override, and replaceState URL sync all verified');
 
+    // 8. Bot Avatar Easter Egg Banter (Mobile Touch + Desktop Click + EN/KO + Multi-Tap Escalation)
+    console.log('\n[Test 8] Bot avatar Easter egg banter (mobile touch & desktop click, EN & KO)...');
+    await cdp.setViewport(390, 664, true);
+    if (await cdp.eval(`document.getElementById('welcome-modal').classList.contains('open')`)) {
+      await cdp.touchTap('#btn-welcome-play');
+      await cdp.waitFor(`!document.getElementById('welcome-modal').classList.contains('open')`, 'welcome closed for banter');
+    }
+    for (const seat of [1, 2, 3]) {
+      await cdp.touchTap(`#seat-${seat} .seat-avatar-wrap`);
+      await sleep(240);
+      const b = await cdp.eval(`(() => {
+        const el = document.querySelector('#seat-${seat} > .seat-banter');
+        const sc = document.querySelector('#seat-${seat} .seat-card');
+        if (!el || !sc) return null;
+        const r = el.getBoundingClientRect();
+        const sr = sc.getBoundingClientRect();
+        return { text: el.textContent.trim(), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height), seatBottom: Math.round(sr.bottom), vw: window.innerWidth, vh: window.innerHeight };
+      })()`);
+      assert(b && b.text.length > 0, `Banter bubble missing for seat ${seat}`);
+      assert(b.h >= 24 && b.top >= b.seatBottom, `Mobile banter misaligned/squished for seat ${seat}: ${JSON.stringify(b)}`);
+      assert(b.left >= 0 && b.right <= b.vw && b.top >= 0 && b.bottom <= b.vh, `Mobile banter clipped for seat ${seat}: ${JSON.stringify(b)}`);
+      if (seat === 2) await cdp.shot('whist-mobile-banter-en-664');
+    }
+    // Multi-tap Easter egg escalation (3 pokes on Mina)
+    await cdp.touchTap('#seat-2 .seat-avatar-wrap');
+    await cdp.touchTap('#seat-2 .seat-avatar-wrap');
+    await sleep(240);
+    const eggMobile = await cdp.eval(`(() => {
+      const el = document.querySelector('#seat-2 > .seat-banter');
+      return el ? { text: el.textContent.trim(), isEgg: el.classList.contains('is-egg') } : null;
+    })()`);
+    assert(eggMobile && eggMobile.isEgg && eggMobile.text.length > 0, `Multi-tap Easter egg failed: ${JSON.stringify(eggMobile)}`);
+
+    // Switch to KO and verify Korean Hangul banter on mobile
+    await cdp.touchTap('#btn-lang');
+    await sleep(120);
+    await cdp.touchTap('#seat-1 .seat-avatar-wrap');
+    await sleep(240);
+    const koBanter = await cdp.eval(`(() => {
+      const el = document.querySelector('#seat-1 > .seat-banter');
+      const sc = document.querySelector('#seat-1 .seat-card');
+      if (!el || !sc) return null;
+      const r = el.getBoundingClientRect();
+      const sr = sc.getBoundingClientRect();
+      return { text: el.textContent.trim(), hasHangul: /[가-힣]/.test(el.textContent), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), h: Math.round(r.height), seatBottom: Math.round(sr.bottom), vw: window.innerWidth };
+    })()`);
+    assert(koBanter && koBanter.hasHangul && koBanter.h >= 24 && koBanter.top >= koBanter.seatBottom && koBanter.left >= 0 && koBanter.right <= koBanter.vw, `KO mobile banter failed: ${JSON.stringify(koBanter)}`);
+    await cdp.shot('whist-mobile-banter-ko-664');
+
+    // Desktop 1440x900 click test on all 3 bots
+    await cdp.setViewport(1440, 900, false);
+    await sleep(100);
+    for (const seat of [1, 2, 3]) {
+      await cdp.eval(`document.querySelector('#seat-${seat} .seat-avatar-wrap').click()`);
+      await sleep(80);
+    }
+    await sleep(220);
+    for (const seat of [1, 2, 3]) {
+      const db = await cdp.eval(`(() => {
+        const el = document.querySelector('#seat-${seat} > .seat-banter');
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return { text: el.textContent.trim(), left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), h: Math.round(r.height), vw: window.innerWidth, vh: window.innerHeight };
+      })()`);
+      assert(db && db.text.length > 0 && db.h >= 28 && db.left >= 0 && db.right <= db.vw && db.top >= 0 && db.bottom <= db.vh, `Desktop banter clipped for seat ${seat}: ${JSON.stringify(db)}`);
+    }
+    await cdp.shot('whist-desktop-banter-1440');
+    console.log('  ✓ Bot avatar Easter egg banter verified on mobile touch (EN/KO + multi-tap) and desktop click!');
+
     assert(cdp.pageExceptions.length === 0, `Uncaught exceptions: ${cdp.pageExceptions.join('; ')}`);
     assert(cdp.consoleErrors.length === 0, `Console errors: ${cdp.consoleErrors.join('; ')}`);
     assert(cdp.failedRequests.length === 0, `Failed requests: ${cdp.failedRequests.join('; ')}`);

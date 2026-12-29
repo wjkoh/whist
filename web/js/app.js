@@ -1,18 +1,19 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261228h';
-import { sound } from './audio/sound.js?v=20261228h';
-import { bgm } from './audio/bgm.js?v=20261228h';
+import { TableGL } from './webgl/table-gl.js?v=20261228i';
+import { sound } from './audio/sound.js?v=20261228i';
+import { bgm } from './audio/bgm.js?v=20261228i';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
   cardSuit,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261228h';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228h';
-import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228h';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228h';
+} from './ui/cards-svg.js?v=20261228i';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261228i';
+import { buildSetRingSvg, buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261228i';
+import { pickWhistBanter } from './ui/banter.js?v=20261228i';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261228i';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -121,6 +122,11 @@ class WhistApp {
     this.bannerTimer = 0;
     this.lastAiAdaptation = null;
     this.renderedTrickCards = new Map();
+    this.banterTexts = ['', '', '', ''];
+    this.banterTimers = [0, 0, 0, 0];
+    this.banterLastLine = ['', '', '', ''];
+    this.banterPokeCount = [0, 0, 0, 0];
+    this.banterPokeResetTimers = [0, 0, 0, 0];
 
     this.guide = new GuideController(
       document.getElementById('guide-modal'),
@@ -590,10 +596,32 @@ class WhistApp {
     document.getElementById('table-stage').addEventListener('click', (e) => {
       if (
         this.stagedCard !== null &&
-        !e.target.closest('.playing-card, .trick-slot.is-staged, .coach-popover, button')
+        !e.target.closest('.playing-card, .trick-slot.is-staged, .coach-popover, .seat-card, button')
       ) {
         sound.bidClick();
         this.setStagedCard(null);
+      }
+    });
+    const seatsLayer = document.querySelector('.seats-layer');
+    seatsLayer?.addEventListener('click', (e) => {
+      const card = e.target.closest('.seat-card');
+      if (!card) return;
+      const seatEl = card.closest('.seat');
+      const seat = Number(seatEl?.dataset.seat);
+      if (seat >= 1 && seat <= 3) {
+        e.stopPropagation();
+        this.handleBotAvatarPoke(seat);
+      }
+    });
+    seatsLayer?.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const avatar = e.target.closest('.seat-avatar-wrap');
+      if (!avatar) return;
+      const seatEl = avatar.closest('.seat');
+      const seat = Number(seatEl?.dataset.seat);
+      if (seat >= 1 && seat <= 3) {
+        e.preventDefault();
+        this.handleBotAvatarPoke(seat);
       }
     });
     document.getElementById('chk-crt').addEventListener('change', (e) => {
@@ -707,6 +735,7 @@ class WhistApp {
     this.syncLangToUrl(this.prefs.lang);
     this.hideCoach();
     this.clearBanner();
+    this.clearSeatBanters();
     this.applyPrefsToUI();
     if (this.guide.isOpen()) this.guide.render();
     if (document.getElementById('result-modal').classList.contains('open')) {
@@ -891,6 +920,87 @@ class WhistApp {
     if (layer) layer.innerHTML = '';
   }
 
+  clearSeatBanter(seat) {
+    clearTimeout(this.banterTimers[seat]);
+    this.banterTimers[seat] = 0;
+    this.banterTexts[seat] = '';
+    const seatEl = document.getElementById(`seat-${seat}`);
+    if (!seatEl) return;
+    seatEl.classList.remove('has-banter');
+    seatEl.querySelector(':scope > .seat-banter')?.remove();
+  }
+
+  clearSeatBanters() {
+    for (const p of [1, 2, 3]) {
+      this.clearSeatBanter(p);
+      clearTimeout(this.banterPokeResetTimers[p]);
+      this.banterPokeResetTimers[p] = 0;
+      this.banterPokeCount[p] = 0;
+    }
+  }
+
+  handleBotAvatarPoke(seat) {
+    if (!this.state || seat < 1 || seat > 3) return;
+    const s = this.getDisplayState();
+    const curTrick = s.currentTrick || [];
+    const currentTrickWinner =
+      curTrick.length > 0
+        ? this.computePartialWinnerSeat(curTrick, s.trumpSuit, s.trickLeadSuit)
+        : -1;
+
+    this.banterPokeCount[seat] = (this.banterPokeCount[seat] || 0) + 1;
+    clearTimeout(this.banterPokeResetTimers[seat]);
+    this.banterPokeResetTimers[seat] = setTimeout(() => {
+      this.banterPokeCount[seat] = 0;
+    }, 7500);
+
+    const line = pickWhistBanter(
+      seat,
+      {
+        state: s,
+        aiLevel: this.getEffectiveAiLevel(),
+        currentTrickWinner,
+        pokeCount: this.banterPokeCount[seat],
+        lastText: this.banterLastLine[seat],
+      },
+      this.prefs.lang
+    );
+    if (!line) return;
+
+    this.banterLastLine[seat] = line;
+    sound.avatarPoke(this.banterPokeCount[seat]);
+
+    // On narrow mobile screens, keep only one active banter bubble so neighboring seats never overlap
+    if (window.innerWidth <= 640) {
+      for (const p of [1, 2, 3]) {
+        if (p !== seat) this.clearSeatBanter(p);
+      }
+    }
+
+    const seatEl = document.getElementById(`seat-${seat}`);
+    if (!seatEl) return;
+    const av = seatEl.querySelector('.seat-avatar-wrap');
+    if (av) {
+      av.classList.remove('is-poked');
+      void av.offsetWidth;
+      av.classList.add('is-poked');
+    }
+
+    this.banterTexts[seat] = line;
+    seatEl.classList.add('has-banter');
+    seatEl.querySelector(':scope > .seat-banter')?.remove();
+    const bubble = document.createElement('div');
+    bubble.className = `seat-banter${this.banterPokeCount[seat] >= 3 ? ' is-egg' : ''}`;
+    bubble.setAttribute('role', 'status');
+    bubble.textContent = line;
+    seatEl.appendChild(bubble);
+
+    clearTimeout(this.banterTimers[seat]);
+    this.banterTimers[seat] = setTimeout(() => {
+      this.clearSeatBanter(seat);
+    }, 3400);
+  }
+
   triggerScreenShake(size = 'sm') {
     const col = document.querySelector('.playfield-col');
     if (!col) return;
@@ -985,6 +1095,7 @@ class WhistApp {
     this.trickFreeze = null;
     this.freezeDisplayState = null;
     this.clearBanner();
+    this.clearSeatBanters();
     this.hideCoach();
     this.closeModal('result-modal');
     const slots = document.getElementById('trick-slots');
@@ -1028,6 +1139,7 @@ class WhistApp {
     this.trickFreeze = null;
     this.freezeDisplayState = null;
     this.clearBanner();
+    this.clearSeatBanters();
     this.hideCoach();
     this.closeModal('result-modal');
     const slots = document.getElementById('trick-slots');
@@ -2035,9 +2147,15 @@ class WhistApp {
       const dotsHtml = this.buildSeatDotsHtml(won, isPartner);
       const statsInner = `${dotsHtml}${turnUpTag}`;
 
-      seatEl.innerHTML = `
+      let core = seatEl.querySelector(':scope > .seat-core');
+      if (!core) {
+        core = document.createElement('div');
+        core.className = 'seat-core';
+        seatEl.prepend(core);
+      }
+      core.innerHTML = `
         <div class="seat-card">
-          <div class="seat-avatar-wrap">
+          <div class="seat-avatar-wrap" role="button" tabindex="0" aria-label="${SEAT_NAMES[L][p]}">
             <img class="px-img" src="${SEAT_AVATARS[p]}" alt="${SEAT_NAMES[L][p]}" />
           </div>
           <div class="seat-info">
