@@ -200,27 +200,27 @@
 
       <!-- Bottom Player Dock (Seat 0: South / You) -->
       <footer class="player-dock" id="player-dock">
-        <div id="hint-strip" class="hint-strip">
-          <span id="hint-strip-text"></span>
+        <div class="dock-status-row">
+          <div id="hint-strip" class="hint-strip">
+            <span id="hint-strip-text"></span>
+          </div>
+          <button type="button" id="btn-coach" class="hint-chip" aria-pressed="false" title="Hint">
+            <span class="ico" aria-hidden="true">✦</span><span id="lbl-coach">Hint</span>
+          </button>
         </div>
 
         <div class="player-area">
           <div class="player-meta-col">
             <div id="seat-0-books" class="trick-book-stack seat-0-books"></div>
-            <div class="player-meta-bar">
-              <div class="player-meta" id="seat-0-meta">
-                <div class="player-id-row">
-                  <span class="player-name" id="seat-0-name">You</span>
-                  <span class="role-badge role-partner" id="seat-0-dir">South</span>
-                  <span class="role-badge role-dealer hidden" id="seat-0-dealer">Dealer</span>
-                </div>
-                <div class="player-stats-row">
-                  <span id="seat-0-tricks">0T</span>
-                </div>
+            <div class="player-meta" id="seat-0-meta">
+              <div class="player-id-row">
+                <span class="player-name" id="seat-0-name">You</span>
+                <span class="role-badge role-partner" id="seat-0-dir">South</span>
+                <span class="role-badge role-dealer hidden" id="seat-0-dealer">Dealer</span>
               </div>
-              <button type="button" id="btn-coach" class="hint-chip" aria-pressed="false" title="Hint">
-                <span class="ico" aria-hidden="true">✦</span><span id="lbl-coach">Hint</span>
-              </button>
+              <div class="player-stats-row">
+                <span id="seat-0-tricks">0T</span>
+              </div>
             </div>
           </div>
           <div id="player-hand" class="player-hand" role="group" aria-label="Your Hand"></div>

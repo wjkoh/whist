@@ -1504,8 +1504,17 @@ button,
   background: linear-gradient(180deg, rgba(13, 16, 23, 0) 0%, rgba(13, 16, 23, 0.72) 55%, rgba(13, 16, 23, 0.92) 100%);
 }
 
-.hint-strip {
+.dock-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   margin-bottom: 8px;
+  max-width: min(920px, 94vw);
+}
+
+.hint-strip {
+  margin-bottom: 0;
   padding: 8px 18px;
   background: var(--chassis);
   border: 3px solid var(--ink-outline);
@@ -1537,20 +1546,14 @@ button,
   flex-shrink: 0;
 }
 
-.player-meta-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* Unified Tap-to-Reveal Hint Chip (Desktop + Mobile) */
+/* Unified Tap-to-Reveal Hint Chip (Centered beside rule strip on Desktop, beside You on Mobile) */
 .hint-chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 36px;
-  padding: 0 11px;
+  height: 38px;
+  padding: 0 13px;
   background: linear-gradient(180deg, #1b314d 0%, #122036 100%);
   border: 3px solid #2d7db5;
   box-shadow: inset 1.5px 1.5px 0 rgba(140, 212, 255, 0.35), 0 4px 0 var(--ink-outline);
@@ -2478,10 +2481,23 @@ button,
   .coach-winrate { order: 2; flex-shrink: 0; font-size: 9.5px; padding: 1px 5px; }
   .coach-popover .icon-close { order: 3; flex-shrink: 0; width: 20px; height: 20px; font-size: 13px; }
 
-  .player-dock { padding: 0 6px max(8px, env(safe-area-inset-bottom)); flex-shrink: 0; }
-  .player-area { gap: 3px; }
-  .player-meta-bar { gap: 6px; }
+  .player-dock {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 3px 6px;
+    padding: 0 6px max(8px, env(safe-area-inset-bottom));
+    flex-shrink: 0;
+  }
+  .dock-status-row,
+  .player-area,
+  .player-meta-col {
+    display: contents;
+  }
+  .player-meta { order: 1; }
   .hint-chip {
+    order: 2;
     height: 24px;
     padding: 0 8px;
     gap: 3px;
@@ -2493,6 +2509,7 @@ button,
     outline-width: 1.5px;
     box-shadow: none;
   }
+  .player-hand { order: 3; }
   .player-meta {
     padding: 2px 9px;
     gap: 6px;
