@@ -1,8 +1,8 @@
 // Whist — Context-Aware Bot Avatar Easter Egg Banter (EN / KO)
 // Strictly uses publicly observable table state only (never reads private bot hands).
 
-import { SUIT_SYMBOLS, cardSuit, formatCardText } from './cards-svg.js?v=20261229b';
-import { SUIT_NAMES } from '../i18n.js?v=20261229b';
+import { SUIT_SYMBOLS, cardSuit, formatCardText } from './cards-svg.js?v=20261229c';
+import { SUIT_NAMES } from '../i18n.js?v=20261229c';
 
 // Seats: 1 = Junho (West, Opponent), 2 = Mina (North, Partner), 3 = Taehyun (East, Opponent)
 const POKE_LINES = {
@@ -25,8 +25,8 @@ const POKE_LINES = {
   },
   ko: {
     1: [
-      '어이! 내 얼굴 말고 카드를 보라고요!',
-      '포커페이스 읽으려는 거죠? 어림없지!',
+      '어이! 제 얼굴 말고 카드를 보라고요!',
+      '포커페이스 읽으려는 거죠? 어림없어요!',
       '계속 찌르면 에이스 바로 자릅니다?',
     ],
     2: [
@@ -122,7 +122,7 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
       );
     } else if (seat === 1) {
       urgent.push(
-        isKo ? '이건 내 트릭! 이길 수 있으면 내보시죠.' : 'Mine! Beat that if you can.'
+        isKo ? '이건 제 트릭! 이길 수 있으면 내보시죠.' : 'Mine! Beat that if you can.'
       );
     } else {
       urgent.push(
@@ -136,7 +136,7 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
       );
     } else if (seat === 1) {
       context.push(
-        isKo ? '오, 세게 나오네? 다음 트릭 보자고요.' : 'Strong card! Wait till the next trick.'
+        isKo ? '오, 세게 나오네요? 다음 트릭 보자고요.' : 'Strong card! Wait till the next trick.'
       );
     } else {
       context.push(
@@ -183,7 +183,7 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
       );
     } else if (seat === 1) {
       context.push(
-        isKo ? '아직 안 끝났어! 여기서 뒤집는다!' : 'Not over yet! Time for a comeback!'
+        isKo ? '아직 안 끝났어요! 여기서 뒤집습니다!' : 'Not over yet! Time for a comeback!'
       );
     } else {
       context.push(
@@ -214,7 +214,7 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
       );
     } else if (seat === 1) {
       context.push(
-        isKo ? '잠깐, 너무 달리는데! 우리도 좀 챙기자고!' : 'Whoa, slow down! Leave us a trick or two!'
+        isKo ? '잠깐, 너무 달리시네요! 우리도 좀 챙깁시다!' : 'Whoa, slow down! Leave us a trick or two!'
       );
     } else {
       context.push(
@@ -224,11 +224,11 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
   } else if (themTricks >= 7) {
     if (seat === 2) {
       context.push(
-        isKo ? '이번 판은 빡세네요. 점수라도 줄여봐요!' : 'Tough round. Let\'s limit the damage!'
+        isKo ? '이번 판은 만만치 않네요. 점수라도 줄여봐요!' : 'Tough round. Let\'s limit the damage!'
       );
     } else if (seat === 1) {
       context.push(
-        isKo ? '7트릭 넘겼다! 점수 쓸어 담는 중!' : 'Over the book! Points are rolling in!'
+        isKo ? '7트릭 넘겼어요! 점수 쓸어 담는 중입니다!' : 'Over the book! Points are rolling in!'
       );
     } else {
       context.push(
@@ -242,7 +242,7 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
       );
     } else if (seat === 1) {
       context.push(
-        isKo ? '초박빙! 휘스트는 바로 이 맛이지!' : 'Down to the wire! This is real Whist!'
+        isKo ? '초박빙! 휘스트는 바로 이 맛이죠!' : 'Down to the wire! This is real Whist!'
       );
     } else {
       context.push(
@@ -259,7 +259,7 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
       );
     } else if (seat === 1) {
       context.push(
-        isKo ? '아직 0트릭... 큰 거 한 방 아껴두는 중이야!' : 'Zero tricks so far... saving my grand finale!'
+        isKo ? '아직 0트릭... 큰 거 한 방 아껴두는 중이에요!' : 'Zero tricks so far... saving my grand finale!'
       );
     } else {
       context.push(
@@ -276,7 +276,7 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
       );
     } else if (seat === 1) {
       ambient.push(
-        isKo ? '당신 차례! 어떤 카드가 나올지 기대되는데?' : 'Your move! Show me what you\'ve got.'
+        isKo ? '당신 차례예요! 어떤 카드가 나올지 기대되는데요?' : 'Your move! Show me what you\'ve got.'
       );
     } else {
       ambient.push(
@@ -326,7 +326,7 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
   } else if (seat === 1) {
     ambient.push(
       interpolate(
-        isKo ? '{suit} 트럼프 판이네? 재밌어지겠는데!' : '{suit} trumps? Now it gets interesting!',
+        isKo ? '{suit} 트럼프 판이네요? 재밌어지겠어요!' : '{suit} trumps? Now it gets interesting!',
         { suit: trumpLabel }
       )
     );

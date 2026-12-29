@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261229b';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261229c';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -42,13 +42,13 @@ export const STRINGS = {
     welcomeEyebrow: 'CLASSIC 4-PLAYER PARTNERSHIP WHIST',
     welcomeTitle: 'Whist',
     welcomeLead:
-      'Partner with Mina across the table, read the turned-up trump, and win 2 Sets (5 pts each) against Go WebAssembly AI.',
+      'Partner with Mina across the table, read the turned-up trump, and win 2 Sets of 5 points against adaptive AI.',
     welcomeCard1Title: '2-Min Tutorial',
     welcomeCard1Desc: 'Learn trump control, ruffing, and 7+ trick scoring in one round.',
     welcomeCard2Title: 'Play Now',
     welcomeCard2Desc: 'Play classic 2 vs. 2 Whist with live rule hints and an AI Coach.',
     welcomeCard3Title: 'Visual Guide',
-    welcomeCard3Desc: 'Card ranks, set and match scoring, tactics, and EN/KO glossary.',
+    welcomeCard3Desc: 'Browse card ranks, set and match scoring, tactics, and glossary.',
     welcomeDifficulty: 'Bot Strength',
 
     diffAdaptive: 'Adaptive',
@@ -212,9 +212,9 @@ export const STRINGS = {
     // Interactive Tutorial Steps
     tutBadge: 'TUTORIAL',
     tutExit: 'Exit Tutorial',
-    tutStep1: 'Step 1 (Trump & Lead): East turned up ♥6, making Hearts trump. You hold 5 Hearts (A, K, Q) and ♠K, Q, J. Lead ♥A or ♠K.',
-    tutStep2: 'Step 2 (Draw Trumps & Ruff): Clear enemy Hearts, shed your singleton ♦7, then ruff Diamond leads with low Hearts.',
-    tutStep3: 'Step 3 (Score 7+ Tricks): Watch the zig-zag trick stacks in front of each seat. Every trick past 6 fills 1/5 of your Set ring.',
+    tutStep1: 'Step 1: Taehyun turned up ♥6, setting Hearts as trump. You hold 5 Hearts and ♠K, Q, J. Lead ♥A or ♠K.',
+    tutStep2: 'Step 2: Draw enemy Hearts, shed your singleton ♦7, then ruff Diamond leads with low Hearts.',
+    tutStep3: 'Step 3: Watch the zig-zag trick stacks in front of each seat. Every trick past 6 fills 1/5 of your Set ring.',
     tutStepComplete: 'Tutorial complete. Ready for a full 2-Set Match of Classic Whist?',
   },
 
@@ -243,13 +243,13 @@ export const STRINGS = {
     welcomeEyebrow: '정통 4인 파트너십 휘스트',
     welcomeTitle: '휘스트',
     welcomeLead:
-      '파트너 미나와 한 팀으로 공개 트럼프를 읽고, 7트릭 이상 득점으로 2세트 선취 매치 승리에 도전하세요.',
+      '미나와 한 팀으로 공개 트럼프를 읽고, 7트릭 이상 따내 2세트 선취 매치 승리에 도전하세요.',
     welcomeCard1Title: '2분 튜토리얼',
-    welcomeCard1Desc: '트럼프 운영, 트럼프 제압, 7트릭+ 득점까지 한 라운드로 익힙니다.',
+    welcomeCard1Desc: '트럼프 운영과 제압, 7트릭+ 득점까지 한 라운드로 익힙니다.',
     welcomeCard2Title: '바로 시작',
     welcomeCard2Desc: '정통 2 대 2 휘스트를 실시간 규칙 안내와 AI 코치로 즐깁니다.',
     welcomeCard3Title: '규칙 가이드',
-    welcomeCard3Desc: '카드 서열, 세트와 매치 점수, 기본 전략, 영한 용어 사전.',
+    welcomeCard3Desc: '카드 서열, 세트·매치 점수, 기본 전략과 영한 용어 사전을 확인합니다.',
     welcomeDifficulty: 'AI 난이도',
 
     diffAdaptive: '자동 적응',
@@ -331,7 +331,7 @@ export const STRINGS = {
     resultTricksCount: '{n}트릭',
     resultTricksOverBook: '{tr} − 6 = +{pts}점',
     resultTricksHonorsOnly: '아너 +{pts}점',
-    resultTricksUnderBook: '7트릭 이상 득점 (+0점)',
+    resultTricksUnderBook: '7트릭부터 득점 (+0점)',
     resultGameBannerUs: '세트 {usG}–{themG} · 0점부터 새 세트',
     resultGameBannerThem: '세트 {usG}–{themG} · 0점부터 새 세트',
     resultHonorsLine: '아너 ({trump}): 우리 {usH}장 (+{usHPts}) · 상대 {themH}장 (+{themHPts})',
@@ -404,7 +404,7 @@ export const STRINGS = {
     coach_third_high: '{card} 내기: 세 번째 순서는 높은 카드로 압박합니다.',
     coach_win_trick: '{card} 내기: 이 트릭을 가져옵니다.',
     coach_partner_winning: '{card} 내기: 파트너가 이기는 중이라 낮은 카드를 냅니다.',
-    coach_duck_control: '{card} 덕킹: 최상위 카드를 아껴 무늬 주도권을 유지합니다.',
+    coach_duck_control: '{card} 양보: 최상위 카드를 아껴 무늬 주도권을 유지합니다.',
     coach_second_low: '{card} 내기: 두 번째 순서에서는 낮게 내어 높은 카드를 아낍니다.',
     coach_follow_low: '{card} 내기: 이길 수 없어 낮은 카드를 냅니다.',
     coach_discard: '{card} 버리기: 쓸모없는 낮은 카드를 버립니다.',
@@ -413,9 +413,9 @@ export const STRINGS = {
     // Interactive Tutorial Steps
     tutBadge: '튜토리얼',
     tutExit: '튜토리얼 종료',
-    tutStep1: '1단계 (트럼프와 선공): 동(태현)이 ♥6을 공개해 하트가 트럼프입니다. ♥A나 ♠K로 선공해 보세요.',
-    tutStep2: '2단계 (트럼프 뽑기와 제압): 상대 하트를 먼저 빼고, 다이아몬드가 비었을 때 낮은 하트로 제압해 보세요.',
-    tutStep3: '3단계 (7트릭+ 득점): 각 자리 앞 지그재그 카드 묶음을 보세요. 팀 합계 6트릭을 넘기는 매 트릭마다 세트 링이 1칸씩 채워집니다.',
+    tutStep1: '1단계: 태현이 ♥6을 공개해 하트가 트럼프입니다. ♥A나 ♠K로 선공해 보세요.',
+    tutStep2: '2단계: 상대 하트를 먼저 빼고, 다이아몬드가 비었을 때 낮은 하트로 제압해 보세요.',
+    tutStep3: '3단계: 각 자리 앞 지그재그 카드 묶음을 보세요. 팀 합계 6트릭을 넘기는 매 트릭마다 세트 링이 1칸씩 채워집니다.',
     tutStepComplete: '튜토리얼 완료. 이제 정통 휘스트 2세트 선취 매치에 도전해 보세요.',
   },
 };
