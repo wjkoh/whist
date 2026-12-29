@@ -47,6 +47,11 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 function startStaticServer(dir) {
@@ -387,9 +392,13 @@ async function runSuite() {
     await cdp.click('#chk-honors');
     await cdp.click('#chk-four-color');
     await cdp.click('#btn-settings-close');
+    const has4c = await cdp.eval(`!!document.querySelector('.suit-diamonds-4c, .suit-clubs-4c')`);
+    assert(has4c, '4-Color Deck toggle did not apply 4-color suit classes');
 
     let real = await playCompleteHandAsHuman(cdp);
     await sleep(300);
+    const hasHonorsBreakdown = await cdp.eval(`!!document.querySelector('#result-card .result-breakdown')`);
+    assert(hasHonorsBreakdown, 'Classic Honors breakdown missing in round result modal');
     let aiCheck = await cdp.eval(`(() => ({
       gameWonBy: window.__whistApp.state?.result?.gameWonBy ?? -1,
       lvlAfter: window.__whistApp.getEffectiveAiLevel(),
@@ -450,10 +459,108 @@ async function runSuite() {
     assert(koGuide === '가이드', `Expected Korean guide label, got ${koGuide}`);
     await cdp.click('#btn-tracker');
     await sleep(120);
+    const trackerCheck = await cdp.eval(`(() => ({
+      open: !document.getElementById('tracker-drawer').classList.contains('hidden'),
+      expanded: document.getElementById('btn-tracker').getAttribute('aria-expanded'),
+      cells: document.querySelectorAll('#tracker-drawer .t-chip').length,
+      mine: document.querySelectorAll('#tracker-drawer .t-chip.is-mine').length,
+      honors: document.querySelectorAll('#tracker-drawer .t-chip.is-honor').length,
+    }))()`);
+    assert(trackerCheck.open && trackerCheck.expanded === 'true' && trackerCheck.cells === 52 && trackerCheck.mine > 0 && trackerCheck.honors === 4, `Card Tracker incomplete: ${JSON.stringify(trackerCheck)}`);
     await cdp.shot('whist-04-korean-tracker');
     await cdp.click('#btn-tracker');
     await cdp.click('#btn-lang');
-    console.log('✓ [4/4] Verified 4-Tab Visual Guide, Card Memory Tracker, and EN ↔ 한국어');
+    console.log('✓ [4/7] Verified 4-Tab Visual Guide, 52-card Memory Tracker, and EN ↔ 한국어');
+
+    // [5/7] Settings toggles (Set Target, CRT, Rule Hints, Next Track, Scoring Legend) + Offline PDF checks
+    await cdp.click('#btn-sb-legend');
+    const legendOpen = await cdp.eval(`!document.getElementById('sb-legend').classList.contains('hidden') && document.getElementById('btn-sb-legend').getAttribute('aria-expanded') === 'true'`);
+    assert(legendOpen, 'Desktop scoring legend failed to open');
+    await cdp.click('#btn-sb-legend');
+
+    await cdp.click('#btn-settings');
+    await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'Settings open');
+    await cdp.click('#settings-goal-seg button[data-goal="7"]');
+    const goalNow = await cdp.eval(`window.__whistApp.prefs.match.gameGoal`);
+    assert(goalNow === 7, `Set Target toggle failed: ${goalNow}`);
+    await cdp.click('#settings-goal-seg button[data-goal="5"]');
+    await cdp.click('#chk-crt');
+    assert(await cdp.eval(`window.__whistApp.prefs.crtOn === true`), 'CRT toggle failed');
+    await cdp.click('#chk-crt');
+    const trackBefore = await cdp.eval(`document.getElementById('s-bgm-track').textContent`);
+    await cdp.click('#btn-bgm-next');
+    const trackAfter = await cdp.eval(`document.getElementById('s-bgm-track').textContent`);
+    assert(trackAfter !== trackBefore, 'BGM Next Track did not advance');
+    const pdfChecks = await cdp.eval(`Promise.all([
+      fetch('./assets/whist-offline-kit-en.pdf').then(r => r.status),
+      fetch('./assets/whist-offline-kit-ko.pdf').then(r => r.status),
+    ])`);
+    assert(pdfChecks[0] === 200 && pdfChecks[1] === 200, `Offline PDF fetch failed: ${JSON.stringify(pdfChecks)}`);
+    await cdp.click('#btn-settings-close');
+    console.log('✓ [5/7] Verified Settings toggles, scoring legend, BGM next track, and EN/KO offline PDFs');
+
+    // [6/7] Match Victory (Rubber) Splash + Reload Stats Persistence & Uncommitted round_end recovery
+    await cdp.eval(`(() => {
+      const app = window.__whistApp;
+      app.state.match.games = [1, 1];
+      app.state.match.points = [4, 4];
+      app.prefs.match.games = [1, 1];
+      app.prefs.match.points = [4, 4];
+      app.prefs.rubberStats = { handsPlayed: 4, handsWon: 3, tricksUs: 32, tricksThem: 20, ptsUs: 9, ptsThem: 5, youTricks: 17, minaTricks: 15, bestHandUs: 10, gamesUs: 1, gamesThem: 1 };
+      app.savePrefs();
+      app.render();
+    })()`);
+    await playCompleteHandAsHuman(cdp);
+    await sleep(300);
+    const rubBefore = await cdp.eval(`({
+      hasHero: !!document.querySelector('.rubber-splash-hero'),
+      summary: window.__whistApp.lastRubberSummary,
+      handsText: document.querySelector('.rubber-stats-grid .rs-val')?.textContent || '',
+    })`);
+    assert(rubBefore.hasHero && rubBefore.summary && rubBefore.summary.handsPlayed === 5, `Match Victory splash failed: ${JSON.stringify(rubBefore)}`);
+    // Reload while Match Victory splash is open: must preserve exact 5-hand summary (not reset to 1)
+    await cdp.send('Page.reload', { ignoreCache: true });
+    await cdp.waitFor(`window.__whistApp && document.getElementById('result-modal')?.classList.contains('open')`, 'Match Victory reload restore');
+    const rubAfter = await cdp.eval(`({
+      hasHero: !!document.querySelector('.rubber-splash-hero'),
+      handsPlayed: window.__whistApp.lastRubberSummary?.handsPlayed || 0,
+    })`);
+    assert(rubAfter.hasHero && rubAfter.handsPlayed === 5, `Match Victory stats lost on reload: ${JSON.stringify(rubAfter)}`);
+    await cdp.click('#btn-next-round');
+    await cdp.waitFor(`!document.getElementById('result-modal').classList.contains('open')`, 'New match started');
+    console.log('✓ [6/7] Verified Match Victory splash and reload stats persistence');
+
+    // [7/7] Deep-linked ?view=guide&tab=tactics Back button safety + corrupted localStorage recovery
+    const deepUrl = `${targetUrl}?view=guide&tab=tactics`;
+    await cdp.send('Page.navigate', { url: deepUrl });
+    await cdp.waitFor(`window.__whistApp && document.getElementById('guide-modal')?.classList.contains('open')`, 'Deep-linked guide open');
+    // Click another TOC tab then click Back: must return to Whist game table, NOT navigate off-site
+    await cdp.eval(`document.querySelectorAll('.guide-tab')[3].click()`);
+    await sleep(100);
+    await cdp.click('#btn-guide-close');
+    await sleep(150);
+    const afterBack = await cdp.eval(`({
+      href: window.location.href,
+      guideOpen: document.getElementById('guide-modal').classList.contains('open'),
+      hasApp: !!window.__whistApp,
+    })`);
+    assert(afterBack.hasApp && !afterBack.guideOpen && !afterBack.href.includes('view=guide'), `Deep-linked Back broke navigation: ${JSON.stringify(afterBack)}`);
+
+    // Corrupt localStorage keys and verify clean self-healing boot
+    await cdp.eval(`(() => {
+      localStorage.setItem('whist_prefs_v1', '{"lang":"xx","difficulty":"broken","dealer":99,"match":null,"hasVisited":true}');
+      localStorage.setItem('whist_session_v1', '{"v":1,"state":{"hands":[[999],[],[],[]]}}');
+    })()`);
+    await cdp.send('Page.reload', { ignoreCache: true });
+    await cdp.waitFor(`window.__whistApp && document.getElementById('loading-overlay')?.classList.contains('fade-out')`, 'Corrupt storage recovery');
+    const healed = await cdp.eval(`({
+      lang: window.__whistApp.prefs.lang,
+      diff: window.__whistApp.prefs.difficulty,
+      goal: window.__whistApp.prefs.match.gameGoal,
+      handLen: window.__whistApp.state?.hands?.[0]?.length || 0,
+    })`);
+    assert(healed.lang === 'en' && healed.diff === 'adaptive' && healed.goal === 5 && healed.handLen === 13, `Corrupt storage did not self-heal: ${JSON.stringify(healed)}`);
+    console.log('✓ [7/7] Verified deep-link Guide Back navigation and corrupted localStorage recovery');
 
     assert(cdp.consoleErrors.length === 0, `Console errors:\n${cdp.consoleErrors.join('\n')}`);
     assert(cdp.pageExceptions.length === 0, `Page exceptions:\n${cdp.pageExceptions.join('\n')}`);

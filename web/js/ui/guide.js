@@ -8,9 +8,9 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js?v=20261228h';
-import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261228h';
-import { t } from '../i18n.js?v=20261228h';
+} from './cards-svg.js?v=20261228j';
+import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261228j';
+import { t } from '../i18n.js?v=20261228j';
 
 const GUIDE_TABS = {
   en: [
@@ -249,7 +249,7 @@ export class GuideController {
         </div>
         <div class="guide-card-strip" id="guide-trump-strip"></div>
         <div class="guide-cta-bar">
-          <span>Fastest way to learn: play our curated 2-minute tutorial hand.</span>
+          <span>Fastest way to learn: play our curated 2-minute tutorial round.</span>
           <button type="button" class="btn btn-gold" id="guide-launch-tut">Start 2-Min Tutorial</button>
         </div>
       `;
@@ -444,7 +444,7 @@ export class GuideController {
           </div>
           <div class="tactic-card">
             <h4>6. Partner Signals (High-Low Echo) &amp; Ducking</h4>
-            <p>Following a plain suit high-then-low with spot cards (e.g. 6 then 3) is the classic “Peter” calling for partner to lead trumps. Discarding 2–6 warns of weakness while 7–10 hints strength, and strategically ducking an Ace preserves late-hand suit control.</p>
+            <p>Following a plain suit high-then-low with spot cards (e.g. 6 then 3) is the classic “Peter” calling for partner to lead trumps. Discarding 2–6 warns of weakness while 7–10 hints strength, and strategically ducking an Ace preserves late-round suit control.</p>
           </div>
         </div>
       `;
@@ -460,7 +460,8 @@ export class GuideController {
       ['Odd Trick', '오드 트릭', isKo ? '7번째 트릭, 1점의 시작점' : 'The 7th trick, worth the first point'],
       ['Ruff', '러프 (트럼프 제압)', isKo ? '선공 무늬가 없을 때 트럼프로 트릭을 따는 수' : 'Playing a trump when void in the led suit'],
       ['Honors', '아너', isKo ? '트럼프 A, K, Q, J (선택 규칙 +2 / +4점)' : 'Trump A, K, Q, J (optional +2 or +4 bonus)'],
-      ['Rubber', '러버', isKo ? '목표 점수 게임을 먼저 2번 이기는 매치 단위' : 'Best-of-three match (first to win 2 Games)'],
+      ['Set (Game)', '세트 (게임)', isKo ? '목표 점수(기본 5점)를 먼저 모아 완성하는 매치 단위' : 'First team to reach the target points (default 5) wins 1 Set'],
+      ['Match (Rubber)', '매치 (러버)', isKo ? '먼저 2세트를 이겨 최종 승리하는 3판 2선승 매치 단위' : 'Best-of-three match (first to win 2 Sets, traditionally called Games)'],
       ['Eldest Hand', '첫 선공', isKo ? '딜러 왼쪽에서 1트릭을 여는 플레이어' : 'Player to the dealer’s left who leads Trick 1'],
       ['Peter / Echo', '하이-로우 신호', isKo ? '일반 무늬에 높은 숫자 다음 낮은 숫자로 트럼프 요청' : 'High-then-low plain follow signaling partner to lead trumps'],
       ['Duck', '덕킹 (양보)', isKo ? '최상위 카드를 아끼고 낮게 내어 주도권을 유지하는 수' : 'Intentionally losing a trick to preserve a high winner or control'],

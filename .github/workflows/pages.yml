@@ -37,7 +37,7 @@ jobs:
         run: |
           REV="$(git rev-parse --short HEAD)"
           DATE="$(git show -s --format=%cs HEAD)"
-          sed -i "s/rev-local · 2026-12-27/${REV} · ${DATE}/g" ./web/index.html
+          sed -i -E "s/rev-local · [0-9]{4}-[0-9]{2}-[0-9]{2}/${REV} · ${DATE}/g" ./web/index.html
           find ./web -type f \( -name '*.html' -o -name '*.js' \) -exec sed -i -E "s/\?v=[A-Za-z0-9._-]+/?v=${REV}/g" {} +
       - name: Setup Pages
         uses: actions/configure-pages@v5

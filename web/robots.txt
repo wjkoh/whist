@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://whist.wjkoh.com/sitemap.xml

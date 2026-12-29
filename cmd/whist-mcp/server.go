@@ -5,6 +5,7 @@ import (
 	"crypto/cipher"
 	crand "crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +20,17 @@ import (
 	"github.com/wjkoh/whist/engine"
 )
 
-const defaultGameID = "default"
+const (
+	defaultGameID    = "default"
+	maxGameIDLen     = 64
+	maxSessions      = 512
+	maxTrackedIPs    = 4096
+	maxHTTPBodyBytes = 64 << 10
+	defaultTokenTTL  = 7 * 24 * time.Hour
+	sessionEvictAge  = 30 * time.Minute
+)
+
+var tokenAAD = []byte("whist-mcp:v1")
 
 // Session stores the complete hidden game state for one Whist match.
 type Session struct {
@@ -30,12 +41,31 @@ type Session struct {
 	UpdatedAt  int64             `json:"updatedAt"`
 }
 
+func (s *Session) clone() *Session {
+	if s == nil {
+		return nil
+	}
+	cp := *s
+	if s.State != nil {
+		cp.State = s.State.Clone()
+	}
+	return &cp
+}
+
+// HTTPOptions configures HTTP transport security and OpenAPI metadata.
+type HTTPOptions struct {
+	RateLimitPerMin int
+	TrustProxy      bool
+	PublicURL       string
+}
+
 // Server implements both MCP JSON-RPC 2.0 (stdio & Streamable HTTP) and REST/OpenAPI endpoints.
 type Server struct {
 	mu       sync.Mutex
 	sessions map[string]*Session
 	aead     cipher.AEAD
-	rng      *rand.Rand
+	tokenTTL time.Duration
+	nowFunc  func() time.Time
 }
 
 // NewServer constructs a Whist MCP server using a 32-byte AES-256-GCM key for stateless game tokens.
@@ -51,13 +81,68 @@ func NewServer(key []byte) *Server {
 	return &Server{
 		sessions: make(map[string]*Session),
 		aead:     aead,
-		rng:      rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())),
+		tokenTTL: defaultTokenTTL,
+		nowFunc:  time.Now,
 	}
+}
+
+func (s *Server) now() time.Time {
+	if s.nowFunc != nil {
+		return s.nowFunc()
+	}
+	return time.Now()
+}
+
+func newRequestRNG(seed uint64) *rand.Rand {
+	if seed != 0 {
+		return rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
+	}
+	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+}
+
+func randomGameID() string {
+	var b [8]byte
+	if _, err := crand.Read(b[:]); err != nil {
+		return fmt.Sprintf("g-%x", rand.Uint64())
+	}
+	return "g-" + hex.EncodeToString(b[:])
+}
+
+func validateSessionState(st *engine.State) error {
+	if st == nil {
+		return errors.New("missing state")
+	}
+	if st.Dealer < 0 || st.Dealer >= engine.NumPlayers {
+		return errors.New("invalid dealer in game_token")
+	}
+	if st.Phase != engine.PhasePlaying && st.Phase != engine.PhaseRoundEnd {
+		return errors.New("invalid phase in game_token")
+	}
+	if st.Phase == engine.PhasePlaying && (st.CurrentPlayer < 0 || st.CurrentPlayer >= engine.NumPlayers) {
+		return errors.New("invalid current player in game_token")
+	}
+	if st.Phase == engine.PhaseRoundEnd && st.CurrentPlayer != -1 && (st.CurrentPlayer < 0 || st.CurrentPlayer >= engine.NumPlayers) {
+		return errors.New("invalid current player in game_token")
+	}
+	if st.TrumpSuit < engine.SuitSpades || st.TrumpSuit > engine.SuitClubs {
+		return errors.New("invalid trump suit in game_token")
+	}
+	for p := 0; p < engine.NumPlayers; p++ {
+		for _, c := range st.Hands[p] {
+			if c < 0 || int(c) >= engine.DeckSize {
+				return errors.New("invalid card in game_token")
+			}
+		}
+	}
+	return nil
 }
 
 // ==================== STATELESS ENCRYPTED GAME TOKENS ====================
 
 func (s *Server) encodeToken(sess *Session) (string, error) {
+	if sess.UpdatedAt == 0 {
+		sess.UpdatedAt = s.now().Unix()
+	}
 	raw, err := json.Marshal(sess)
 	if err != nil {
 		return "", err
@@ -66,7 +151,7 @@ func (s *Server) encodeToken(sess *Session) (string, error) {
 	if _, err := crand.Read(nonce); err != nil {
 		return "", err
 	}
-	sealed := s.aead.Seal(nonce, nonce, raw, nil)
+	sealed := s.aead.Seal(nonce, nonce, raw, tokenAAD)
 	return base64.RawURLEncoding.EncodeToString(sealed), nil
 }
 
@@ -76,10 +161,10 @@ func (s *Server) decodeToken(tok string) (*Session, error) {
 		return nil, errors.New("invalid game_token encoding")
 	}
 	ns := s.aead.NonceSize()
-	if len(data) < ns {
+	if len(data) < ns+s.aead.Overhead() {
 		return nil, errors.New("game_token too short")
 	}
-	plain, err := s.aead.Open(nil, data[:ns], data[ns:], nil)
+	plain, err := s.aead.Open(nil, data[:ns], data[ns:], tokenAAD)
 	if err != nil {
 		return nil, errors.New("invalid or expired game_token")
 	}
@@ -87,62 +172,134 @@ func (s *Server) decodeToken(tok string) (*Session, error) {
 	if err := json.Unmarshal(plain, &sess); err != nil || sess.State == nil {
 		return nil, errors.New("corrupt game_token payload")
 	}
+	if err := validateSessionState(sess.State); err != nil {
+		return nil, err
+	}
+	if s.tokenTTL > 0 && sess.UpdatedAt > 0 {
+		age := s.now().Sub(time.Unix(sess.UpdatedAt, 0))
+		if age > s.tokenTTL || age < -5*time.Minute {
+			return nil, errors.New("invalid or expired game_token")
+		}
+	}
 	return &sess, nil
 }
 
-func (s *Server) resolveSession(gameID, token string) (*Session, error) {
+// loadSession returns a cloned copy safe to mutate without holding s.mu, plus whether it came from a stateless token.
+func (s *Server) loadSession(gameID, token string) (*Session, bool, error) {
 	if strings.TrimSpace(token) != "" {
-		return s.decodeToken(token)
+		sess, err := s.decodeToken(token)
+		if err != nil {
+			return nil, true, err
+		}
+		return sess, true, nil
 	}
 	id := strings.TrimSpace(gameID)
 	if id == "" {
 		id = defaultGameID
 	}
-	sess, ok := s.sessions[id]
-	if !ok || sess == nil || sess.State == nil {
-		return nil, fmt.Errorf("no active game for game_id=%q; call new_game first", id)
+	if len(id) > maxGameIDLen {
+		return nil, false, fmt.Errorf("game_id exceeds maximum length of %d", maxGameIDLen)
 	}
-	return sess, nil
+	s.mu.Lock()
+	sess, ok := s.sessions[id]
+	var cp *Session
+	if ok && sess != nil && sess.State != nil {
+		cp = sess.clone()
+	}
+	s.mu.Unlock()
+	if cp == nil {
+		return nil, false, fmt.Errorf("no active game for game_id=%q; call new_game first", id)
+	}
+	return cp, false, nil
 }
 
-func (s *Server) saveSession(sess *Session) {
-	sess.UpdatedAt = time.Now().Unix()
+// storeSession saves a session under s.mu with bounded memory eviction.
+// Stateless token requests do not touch s.sessions unless persistInMemory is true.
+func (s *Server) storeSession(sess *Session, persistInMemory bool) {
+	sess.UpdatedAt = s.now().Unix()
+	if !persistInMemory {
+		return
+	}
 	if sess.ID == "" {
 		sess.ID = defaultGameID
 	}
-	// Evict stale sessions if cache grows large in long-running HTTP deployments
-	if len(s.sessions) > 512 {
-		cutoff := time.Now().Add(-30 * time.Minute).Unix()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, exists := s.sessions[sess.ID]; !exists && len(s.sessions) >= maxSessions {
+		cutoff := s.now().Add(-sessionEvictAge).Unix()
 		for k, v := range s.sessions {
 			if v.UpdatedAt < cutoff {
 				delete(s.sessions, k)
 			}
 		}
+		// Enforce hard cap by evicting oldest entries if still full.
+		for len(s.sessions) >= maxSessions {
+			oldestKey := ""
+			var oldestTS int64
+			first := true
+			for k, v := range s.sessions {
+				if first || v.UpdatedAt < oldestTS {
+					first = false
+					oldestKey = k
+					oldestTS = v.UpdatedAt
+				}
+			}
+			if oldestKey == "" {
+				break
+			}
+			delete(s.sessions, oldestKey)
+		}
 	}
-	s.sessions[sess.ID] = sess
+	s.sessions[sess.ID] = sess.clone()
 }
 
 // ==================== CARD PARSING & PUBLIC PROJECTION ====================
 
-// ParseCard parses flexible human or LLM card strings like "♠A", "SA", "AS", "♥10", "10H", "d7".
+// ParseCard parses flexible human or LLM card strings like "♠A", "SA", "AS",
+// "♥10", "10H", "d7", "Ace of Spades", "10 of Hearts", or "7 Clubs".
 func ParseCard(input string) (engine.Card, error) {
 	raw := strings.TrimSpace(input)
 	if raw == "" {
 		return engine.NoCard, errors.New("empty card string")
 	}
-	up := strings.ToUpper(raw)
-	// Strip spaces, dashes, "OF"
-	up = strings.ReplaceAll(up, " ", "")
-	up = strings.ReplaceAll(up, "-", "")
+	// Normalize dashes/underscores to spaces and drop whole-word "OF".
+	clean := strings.NewReplacer("-", " ", "_", " ").Replace(strings.ToUpper(raw))
+	fields := strings.Fields(clean)
+	filtered := make([]string, 0, len(fields))
+	for _, f := range fields {
+		if f == "OF" {
+			continue
+		}
+		filtered = append(filtered, f)
+	}
+	up := strings.Join(filtered, "")
+	if up == "" {
+		return engine.NoCard, fmt.Errorf("could not parse card %q", input)
+	}
 
+	// Match Unicode symbols and multi-character suit names BEFORE single letters
+	// so plural suffixes like "CLUBS", "HEARTS", "DIAMONDS" never match "S" (Spades).
 	suitMap := []struct {
 		tok  string
 		suit engine.Suit
 	}{
-		{"♠", engine.SuitSpades}, {"SPADES", engine.SuitSpades}, {"SPADE", engine.SuitSpades}, {"S", engine.SuitSpades},
-		{"♦", engine.SuitDiamonds}, {"DIAMONDS", engine.SuitDiamonds}, {"DIAMOND", engine.SuitDiamonds}, {"D", engine.SuitDiamonds},
-		{"♥", engine.SuitHearts}, {"HEARTS", engine.SuitHearts}, {"HEART", engine.SuitHearts}, {"H", engine.SuitHearts},
-		{"♣", engine.SuitClubs}, {"CLUBS", engine.SuitClubs}, {"CLUB", engine.SuitClubs}, {"C", engine.SuitClubs},
+		{"♠", engine.SuitSpades},
+		{"♦", engine.SuitDiamonds},
+		{"♥", engine.SuitHearts},
+		{"♣", engine.SuitClubs},
+		{"SPADES", engine.SuitSpades},
+		{"SPADE", engine.SuitSpades},
+		{"DIAMONDS", engine.SuitDiamonds},
+		{"DIAMOND", engine.SuitDiamonds},
+		{"HEARTS", engine.SuitHearts},
+		{"HEART", engine.SuitHearts},
+		{"CLUBS", engine.SuitClubs},
+		{"CLUB", engine.SuitClubs},
+		{"S", engine.SuitSpades},
+		{"D", engine.SuitDiamonds},
+		{"H", engine.SuitHearts},
+		{"C", engine.SuitClubs},
 	}
 
 	suit := engine.Suit(-1)
@@ -247,13 +404,17 @@ type PublicView struct {
 }
 
 type RoundSummary struct {
-	Winner     string `json:"winner"`
-	TricksUs   int    `json:"tricks_us"`
-	TricksThem int    `json:"tricks_them"`
-	PointsUs   int    `json:"points_us"`
-	PointsThem int    `json:"points_them"`
-	SetWonBy   string `json:"set_won_by,omitempty"`
-	MatchWonBy string `json:"match_won_by,omitempty"`
+	Winner        string `json:"winner"`
+	TricksUs      int    `json:"tricks_us"`
+	TricksThem    int    `json:"tricks_them"`
+	PointsUs      int    `json:"points_us"`
+	PointsThem    int    `json:"points_them"`
+	TrickPointsUs int    `json:"trick_points_us,omitempty"`
+	TrickPointsTh int    `json:"trick_points_them,omitempty"`
+	HonorPointsUs int    `json:"honor_points_us,omitempty"`
+	HonorPointsTh int    `json:"honor_points_them,omitempty"`
+	SetWonBy      string `json:"set_won_by,omitempty"`
+	MatchWonBy    string `json:"match_won_by,omitempty"`
 }
 
 func (s *Server) buildPublicView(sess *Session, events []string) (*PublicView, error) {
@@ -327,11 +488,15 @@ func (s *Server) buildPublicView(sess *Session, events []string) (*PublicView, e
 	if st.Result != nil {
 		res := st.Result
 		rs := &RoundSummary{
-			Winner:     "Them",
-			TricksUs:   res.TeamTricks[0],
-			TricksThem: res.TeamTricks[1],
-			PointsUs:   res.TotalDelta[0],
-			PointsThem: res.TotalDelta[1],
+			Winner:        "Them",
+			TricksUs:      res.TeamTricks[0],
+			TricksThem:    res.TeamTricks[1],
+			PointsUs:      res.TotalDelta[0],
+			PointsThem:    res.TotalDelta[1],
+			TrickPointsUs: res.TrickPoints[0],
+			TrickPointsTh: res.TrickPoints[1],
+			HonorPointsUs: res.HonorPoints[0],
+			HonorPointsTh: res.HonorPoints[1],
 		}
 		if res.WinningTeam == 0 {
 			rs.Winner = "Us"
@@ -380,6 +545,9 @@ func formatBoardText(v *PublicView) string {
 		fmt.Fprintf(&b, "Round complete! Winner: %s (Us %d - %d Them, +%d / +%d pts).",
 			v.RoundResult.Winner, v.RoundResult.TricksUs, v.RoundResult.TricksThem,
 			v.RoundResult.PointsUs, v.RoundResult.PointsThem)
+		if v.RoundResult.HonorPointsUs > 0 || v.RoundResult.HonorPointsTh > 0 {
+			fmt.Fprintf(&b, " (Honors: +%d / +%d)", v.RoundResult.HonorPointsUs, v.RoundResult.HonorPointsTh)
+		}
 		if v.RoundResult.MatchWonBy != "" {
 			fmt.Fprintf(&b, " MATCH WON BY %s!", strings.ToUpper(v.RoundResult.MatchWonBy))
 		} else if v.RoundResult.SetWonBy != "" {
@@ -396,10 +564,10 @@ func formatBoardText(v *PublicView) string {
 }
 
 // advanceBots runs AI bot turns until it is Seat 0's turn or the round finishes.
-func (s *Server) advanceBots(sess *Session, events *[]string) error {
+func advanceBots(sess *Session, rng *rand.Rand, events *[]string) error {
 	for sess.State.Phase == engine.PhasePlaying && sess.State.CurrentPlayer != 0 {
 		p := sess.State.CurrentPlayer
-		dec := engine.ComputeDecisionWithLevel(sess.State, p, sess.Difficulty, sess.AILevel, s.rng)
+		dec := engine.ComputeDecisionWithLevel(sess.State, p, sess.Difficulty, sess.AILevel, rng)
 		next, err := engine.ApplyPlay(sess.State, p, dec.Card)
 		if err != nil {
 			return err
@@ -425,33 +593,55 @@ type NewGameArgs struct {
 	Difficulty string `json:"difficulty,omitempty"`
 	AILevel    *int   `json:"ai_level,omitempty"`
 	GameGoal   int    `json:"game_goal,omitempty"`
+	SetGoal    int    `json:"set_goal,omitempty"`
 	Honors     bool   `json:"honors,omitempty"`
 	Tutorial   bool   `json:"tutorial,omitempty"`
 	Seed       uint64 `json:"seed,omitempty"`
 }
 
 func (s *Server) NewGame(args NewGameArgs) (*PublicView, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	return s.newGameInternal(args, false)
+}
 
+func (s *Server) newGameInternal(args NewGameArgs, statelessHTTP bool) (*PublicView, error) {
 	id := strings.TrimSpace(args.GameID)
-	if id == "" {
-		id = defaultGameID
+	if len(id) > maxGameIDLen {
+		return nil, fmt.Errorf("game_id exceeds maximum length of %d", maxGameIDLen)
 	}
-	diff := parseDifficulty(args.Difficulty)
+	persistInMemory := true
+	if id == "" {
+		if statelessHTTP {
+			// Isolate anonymous HTTP callers so they cannot clobber each other's default session.
+			id = randomGameID()
+			persistInMemory = false
+		} else {
+			id = defaultGameID
+		}
+	}
+
+	diff, err := parseDifficulty(args.Difficulty, args.AILevel != nil)
+	if err != nil {
+		return nil, err
+	}
 	lvl := -1
 	if args.AILevel != nil {
+		if *args.AILevel < 0 || *args.AILevel > 100 {
+			return nil, errors.New("ai_level must be between 0 and 100")
+		}
 		lvl = *args.AILevel
 	}
+
 	goal := args.GameGoal
-	if goal != 5 && goal != 7 && goal != 10 {
+	if goal == 0 && args.SetGoal != 0 {
+		goal = args.SetGoal
+	}
+	if goal == 0 {
 		goal = engine.DefaultGameGoal
+	} else if goal != 5 && goal != 7 && goal != 10 {
+		return nil, errors.New("game_goal must be 5, 7, or 10")
 	}
 
-	rng := s.rng
-	if args.Seed != 0 {
-		rng = rand.New(rand.NewPCG(args.Seed, args.Seed^0x9e3779b97f4a7c15))
-	}
+	rng := newRequestRNG(args.Seed)
 
 	var st *engine.State
 	if args.Tutorial {
@@ -468,10 +658,10 @@ func (s *Server) NewGame(args NewGameArgs) (*PublicView, error) {
 		AILevel:    lvl,
 	}
 	var events []string
-	if err := s.advanceBots(sess, &events); err != nil {
+	if err := advanceBots(sess, rng, &events); err != nil {
 		return nil, err
 	}
-	s.saveSession(sess)
+	s.storeSession(sess, persistInMemory)
 	return s.buildPublicView(sess, events)
 }
 
@@ -481,9 +671,7 @@ type SessionRefArgs struct {
 }
 
 func (s *Server) GetState(args SessionRefArgs) (*PublicView, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	sess, err := s.resolveSession(args.GameID, args.GameToken)
+	sess, _, err := s.loadSession(args.GameID, args.GameToken)
 	if err != nil {
 		return nil, err
 	}
@@ -497,10 +685,7 @@ type PlayCardArgs struct {
 }
 
 func (s *Server) PlayCard(args PlayCardArgs) (*PublicView, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	sess, err := s.resolveSession(args.GameID, args.GameToken)
+	sess, fromToken, err := s.loadSession(args.GameID, args.GameToken)
 	if err != nil {
 		return nil, err
 	}
@@ -529,30 +714,33 @@ func (s *Server) PlayCard(args PlayCardArgs) (*PublicView, error) {
 	}
 	events := []string{line}
 
-	if err := s.advanceBots(sess, &events); err != nil {
+	rng := newRequestRNG(0)
+	if err := advanceBots(sess, rng, &events); err != nil {
 		return nil, err
 	}
-	s.saveSession(sess)
+	// Stateless game_token calls do not overwrite server-side sessions map.
+	s.storeSession(sess, !fromToken)
 	return s.buildPublicView(sess, events)
 }
 
 func (s *Server) NextRound(args SessionRefArgs) (*PublicView, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	sess, err := s.resolveSession(args.GameID, args.GameToken)
+	sess, fromToken, err := s.loadSession(args.GameID, args.GameToken)
 	if err != nil {
 		return nil, err
 	}
 	prev := sess.State
+	if prev.Phase != engine.PhaseRoundEnd {
+		return nil, errors.New("current round is still in progress; finish all 13 tricks or call new_game")
+	}
 	nextDealer := (prev.Dealer + 1) % engine.NumPlayers
 	nextRoundNum := prev.RoundNumber + 1
-	sess.State = engine.NewRound(nextDealer, nextRoundNum, prev.Match, s.rng, nil)
+	rng := newRequestRNG(0)
+	sess.State = engine.NewRound(nextDealer, nextRoundNum, prev.Match, rng, nil)
 	var events []string
-	if err := s.advanceBots(sess, &events); err != nil {
+	if err := advanceBots(sess, rng, &events); err != nil {
 		return nil, err
 	}
-	s.saveSession(sess)
+	s.storeSession(sess, !fromToken)
 	return s.buildPublicView(sess, events)
 }
 
@@ -564,17 +752,15 @@ type CoachAdvice struct {
 }
 
 func (s *Server) AskCoach(args SessionRefArgs) (*CoachAdvice, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	sess, err := s.resolveSession(args.GameID, args.GameToken)
+	sess, _, err := s.loadSession(args.GameID, args.GameToken)
 	if err != nil {
 		return nil, err
 	}
 	if sess.State.Phase != engine.PhasePlaying || sess.State.CurrentPlayer != 0 {
 		return nil, errors.New("coach advice is available only on your turn during play")
 	}
-	dec := engine.ComputeDecisionWithLevel(sess.State, 0, engine.DifficultyMaster, 85, s.rng)
+	rng := newRequestRNG(0)
+	dec := engine.ComputeDecisionWithLevel(sess.State, 0, engine.DifficultyMaster, 85, rng)
 	return &CoachAdvice{
 		RecommendedCard: dec.Card.String(),
 		WinRatePct:      dec.WinRatePct,
@@ -583,16 +769,25 @@ func (s *Server) AskCoach(args SessionRefArgs) (*CoachAdvice, error) {
 	}, nil
 }
 
-func parseDifficulty(raw string) engine.Difficulty {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
+func parseDifficulty(raw string, hasAILevel bool) (engine.Difficulty, error) {
+	clean := strings.ToLower(strings.TrimSpace(raw))
+	if clean == "" {
+		if hasAILevel {
+			return engine.DifficultyAdaptive, nil
+		}
+		return engine.DifficultyClub, nil
+	}
+	switch clean {
 	case "casual":
-		return engine.DifficultyCasual
+		return engine.DifficultyCasual, nil
+	case "club":
+		return engine.DifficultyClub, nil
 	case "master":
-		return engine.DifficultyMaster
+		return engine.DifficultyMaster, nil
 	case "adaptive":
-		return engine.DifficultyAdaptive
+		return engine.DifficultyAdaptive, nil
 	default:
-		return engine.DifficultyClub
+		return "", fmt.Errorf("invalid difficulty %q (use casual, club, master, or adaptive)", raw)
 	}
 }
 
@@ -619,19 +814,28 @@ type rpcResponse struct {
 
 // HandleRPC processes a single MCP JSON-RPC 2.0 message. Returns nil for notifications.
 func (s *Server) HandleRPC(raw []byte) *rpcResponse {
+	return s.handleRPCInternal(raw, false)
+}
+
+func (s *Server) handleRPCInternal(raw []byte, statelessHTTP bool) *rpcResponse {
 	var req rpcRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return &rpcResponse{
 			JSONRPC: "2.0",
-			Error:   &rpcError{Code: -32700, Message: "parse error: " + err.Error()},
+			Error:   &rpcError{Code: -32700, Message: "parse error: invalid JSON"},
+		}
+	}
+	if req.JSONRPC != "" && req.JSONRPC != "2.0" {
+		return &rpcResponse{
+			JSONRPC: "2.0",
+			ID:      req.ID,
+			Error:   &rpcError{Code: -32600, Message: "invalid jsonrpc version; expected 2.0"},
 		}
 	}
 
-	// Notifications have no id
+	// Per JSON-RPC 2.0, any request without an id (or null id) is a notification and returns no response.
 	if len(req.ID) == 0 || string(req.ID) == "null" {
-		if strings.HasPrefix(req.Method, "notifications/") {
-			return nil
-		}
+		return nil
 	}
 
 	switch req.Method {
@@ -681,7 +885,7 @@ func (s *Server) HandleRPC(raw []byte) *rpcResponse {
 				Error:   &rpcError{Code: -32602, Message: "invalid tools/call params"},
 			}
 		}
-		res, text, err := s.dispatchTool(call.Name, call.Arguments)
+		res, text, err := s.dispatchTool(call.Name, call.Arguments, statelessHTTP)
 		if err != nil {
 			return &rpcResponse{
 				JSONRPC: "2.0",
@@ -710,7 +914,7 @@ func (s *Server) HandleRPC(raw []byte) *rpcResponse {
 	}
 }
 
-func (s *Server) dispatchTool(name string, rawArgs json.RawMessage) (any, string, error) {
+func (s *Server) dispatchTool(name string, rawArgs json.RawMessage, statelessHTTP bool) (any, string, error) {
 	if len(rawArgs) == 0 {
 		rawArgs = []byte("{}")
 	}
@@ -718,9 +922,9 @@ func (s *Server) dispatchTool(name string, rawArgs json.RawMessage) (any, string
 	case "new_game":
 		var a NewGameArgs
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
-			return nil, "", err
+			return nil, "", errors.New("invalid new_game arguments")
 		}
-		view, err := s.NewGame(a)
+		view, err := s.newGameInternal(a, statelessHTTP)
 		if err != nil {
 			return nil, "", err
 		}
@@ -729,7 +933,7 @@ func (s *Server) dispatchTool(name string, rawArgs json.RawMessage) (any, string
 	case "get_state":
 		var a SessionRefArgs
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
-			return nil, "", err
+			return nil, "", errors.New("invalid get_state arguments")
 		}
 		view, err := s.GetState(a)
 		if err != nil {
@@ -740,7 +944,7 @@ func (s *Server) dispatchTool(name string, rawArgs json.RawMessage) (any, string
 	case "play_card":
 		var a PlayCardArgs
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
-			return nil, "", err
+			return nil, "", errors.New("invalid play_card arguments")
 		}
 		view, err := s.PlayCard(a)
 		if err != nil {
@@ -751,7 +955,7 @@ func (s *Server) dispatchTool(name string, rawArgs json.RawMessage) (any, string
 	case "next_round":
 		var a SessionRefArgs
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
-			return nil, "", err
+			return nil, "", errors.New("invalid next_round arguments")
 		}
 		view, err := s.NextRound(a)
 		if err != nil {
@@ -762,14 +966,20 @@ func (s *Server) dispatchTool(name string, rawArgs json.RawMessage) (any, string
 	case "ask_coach":
 		var a SessionRefArgs
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
-			return nil, "", err
+			return nil, "", errors.New("invalid ask_coach arguments")
 		}
 		adv, err := s.AskCoach(a)
 		if err != nil {
 			return nil, "", err
 		}
-		summary := fmt.Sprintf("AI Coach recommends %s (est. win chance: %d%%, reason: %s)",
-			adv.RecommendedCard, adv.WinRatePct, adv.ReasonKey)
+		var summary string
+		if adv.WinRatePct >= 0 {
+			summary = fmt.Sprintf("AI Coach recommends %s (est. win chance: %d%%, reason: %s)",
+				adv.RecommendedCard, adv.WinRatePct, adv.ReasonKey)
+		} else {
+			summary = fmt.Sprintf("AI Coach recommends %s (forced or equivalent move, reason: %s)",
+				adv.RecommendedCard, adv.ReasonKey)
+		}
 		return adv, renderToolText(summary, adv), nil
 
 	default:
@@ -782,68 +992,70 @@ func renderToolText(summary string, payload any) string {
 	return summary + "\n\n" + string(b)
 }
 
+func newGameSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"difficulty": map[string]any{"type": "string", "enum": []string{"casual", "club", "master", "adaptive"}, "description": "Bot AI strength (default: club, or adaptive when ai_level is set)."},
+			"ai_level":   map[string]any{"type": "integer", "minimum": 0, "maximum": 100, "description": "Optional fine-grained AI level (0-100)."},
+			"game_goal":  map[string]any{"type": "integer", "enum": []int{5, 7, 10}, "description": "Points needed to win one Set (default: 5)."},
+			"set_goal":   map[string]any{"type": "integer", "enum": []int{5, 7, 10}, "description": "Alias for game_goal: points needed to win one Set (default: 5)."},
+			"honors":     map[string]any{"type": "boolean", "description": "Enable classic trump A-K-Q-J Honors bonus (default: false)."},
+			"tutorial":   map[string]any{"type": "boolean", "description": "Deal the scripted teaching hand (default: false)."},
+			"seed":       map[string]any{"type": "integer", "minimum": 0, "description": "Optional deterministic PRNG seed."},
+			"game_id":    map[string]any{"type": "string", "maxLength": maxGameIDLen, "description": "Optional local session name (default: 'default' in stdio mode)."},
+		},
+	}
+}
+
+func sessionRefSchema() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"game_id":    map[string]any{"type": "string", "maxLength": maxGameIDLen},
+			"game_token": map[string]any{"type": "string", "description": "Stateless encrypted token returned by previous tool calls."},
+		},
+	}
+}
+
+func playCardSchema() map[string]any {
+	return map[string]any{
+		"type":     "object",
+		"required": []string{"card"},
+		"properties": map[string]any{
+			"card":       map[string]any{"type": "string", "description": "Card to play (e.g. '♠A', '♥10', 'SA', 'D7', 'Ace of Spades')."},
+			"game_id":    map[string]any{"type": "string", "maxLength": maxGameIDLen},
+			"game_token": map[string]any{"type": "string"},
+		},
+	}
+}
+
 func whistToolDefs() []map[string]any {
 	return []map[string]any{
 		{
 			"name":        "new_game",
 			"description": "Start a new Classic 4-Player Partnership Whist match and deal Round 1. Returns your hand, trump suit, legal plays, and game_token.",
-			"inputSchema": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"difficulty": map[string]any{"type": "string", "enum": []string{"casual", "club", "master", "adaptive"}, "description": "Bot AI strength (default: club)."},
-					"ai_level":   map[string]any{"type": "integer", "minimum": 0, "maximum": 100, "description": "Optional fine-grained AI level (0-100)."},
-					"game_goal":  map[string]any{"type": "integer", "enum": []int{5, 7, 10}, "description": "Points needed to win one Set (default: 5)."},
-					"honors":     map[string]any{"type": "boolean", "description": "Enable classic trump A-K-Q-J Honors bonus (default: false)."},
-					"tutorial":   map[string]any{"type": "boolean", "description": "Deal the scripted teaching hand (default: false)."},
-					"game_id":    map[string]any{"type": "string", "description": "Optional local session name (default: 'default')."},
-				},
-			},
+			"inputSchema": newGameSchema(),
 		},
 		{
 			"name":        "get_state",
 			"description": "Get the current Whist table state, your hand, legal plays, and match score (strictly public info; never reveals bot hands).",
-			"inputSchema": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"game_id":    map[string]any{"type": "string"},
-					"game_token": map[string]any{"type": "string", "description": "Stateless encrypted token returned by previous tool calls."},
-				},
-			},
+			"inputSchema": sessionRefSchema(),
 		},
 		{
 			"name":        "play_card",
-			"description": "Play a legal card from your hand (e.g. '♠A', '♥10', 'D7', 'CK'). Automatically runs bot turns until your next turn or round end.",
-			"inputSchema": map[string]any{
-				"type":     "object",
-				"required": []string{"card"},
-				"properties": map[string]any{
-					"card":       map[string]any{"type": "string", "description": "Card to play (e.g. '♠A', '♥10', 'SA', 'D7')."},
-					"game_id":    map[string]any{"type": "string"},
-					"game_token": map[string]any{"type": "string"},
-				},
-			},
+			"description": "Play a legal card from your hand (e.g. '♠A', '♥10', 'D7', 'Ace of Spades'). Automatically runs bot turns until your next turn or round end.",
+			"inputSchema": playCardSchema(),
 		},
 		{
 			"name":        "next_round",
-			"description": "Deal the next round in the active Whist match, rotating the dealer clockwise and carrying forward Set/Match scores.",
-			"inputSchema": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"game_id":    map[string]any{"type": "string"},
-					"game_token": map[string]any{"type": "string"},
-				},
-			},
+			"description": "Deal the next round in the active Whist match after a round ends, rotating the dealer clockwise and carrying forward Set/Match scores.",
+			"inputSchema": sessionRefSchema(),
 		},
 		{
 			"name":        "ask_coach",
 			"description": "Ask the Go PIMC AI Coach for the best legal card on your turn plus estimated win chance.",
-			"inputSchema": map[string]any{
-				"type": "object",
-				"properties": map[string]any{
-					"game_id":    map[string]any{"type": "string"},
-					"game_token": map[string]any{"type": "string"},
-				},
-			},
+			"inputSchema": sessionRefSchema(),
 		},
 	}
 }
@@ -851,13 +1063,19 @@ func whistToolDefs() []map[string]any {
 // ==================== HTTP TRANSPORT (STREAMABLE MCP + REST/OPENAPI) ====================
 
 type ipLimiter struct {
-	mu      sync.Mutex
-	maxPerM int
-	hits    map[string][]time.Time
+	mu          sync.Mutex
+	maxPerM     int
+	hits        map[string][]time.Time
+	lastCleanup time.Time
+	nowFunc     func() time.Time
 }
 
 func newIPLimiter(maxPerMin int) *ipLimiter {
-	return &ipLimiter{maxPerM: maxPerMin, hits: make(map[string][]time.Time)}
+	return &ipLimiter{
+		maxPerM: maxPerMin,
+		hits:    make(map[string][]time.Time),
+		nowFunc: time.Now,
+	}
 }
 
 func (l *ipLimiter) allow(ip string) bool {
@@ -866,8 +1084,34 @@ func (l *ipLimiter) allow(ip string) bool {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := time.Now()
+	now := l.nowFunc()
 	cutoff := now.Add(-time.Minute)
+
+	// Periodically sweep expired IPs to keep memory strictly bounded.
+	if now.Sub(l.lastCleanup) > time.Minute || len(l.hits) > maxTrackedIPs {
+		for k, arr := range l.hits {
+			kept := arr[:0]
+			for _, ts := range arr {
+				if ts.After(cutoff) {
+					kept = append(kept, ts)
+				}
+			}
+			if len(kept) == 0 {
+				delete(l.hits, k)
+			} else {
+				l.hits[k] = kept
+			}
+		}
+		// Hard cap eviction if still flooded within one minute.
+		for len(l.hits) >= maxTrackedIPs {
+			for k := range l.hits {
+				delete(l.hits, k)
+				break
+			}
+		}
+		l.lastCleanup = now
+	}
+
 	arr := l.hits[ip]
 	kept := arr[:0]
 	for _, ts := range arr {
@@ -885,28 +1129,66 @@ func (l *ipLimiter) allow(ip string) bool {
 
 // HTTPHandler returns an http.Handler exposing /mcp, /openapi.json, /healthz, and /v1/* REST routes.
 func (s *Server) HTTPHandler(rateLimitPerMin int) http.Handler {
-	limiter := newIPLimiter(rateLimitPerMin)
+	return s.HTTPHandlerWithOptions(HTTPOptions{RateLimitPerMin: rateLimitPerMin})
+}
+
+// HTTPHandlerWithOptions returns an http.Handler with explicit proxy and OpenAPI options.
+func (s *Server) HTTPHandlerWithOptions(opts HTTPOptions) http.Handler {
+	limiter := newIPLimiter(opts.RateLimitPerMin)
 	mux := http.NewServeMux()
 
+	decodeBody := func(w http.ResponseWriter, r *http.Request, dst any, allowEmpty bool) (int, error) {
+		r.Body = http.MaxBytesReader(w, r.Body, maxHTTPBodyBytes)
+		err := json.NewDecoder(r.Body).Decode(dst)
+		if err == nil {
+			return http.StatusOK, nil
+		}
+		if allowEmpty && errors.Is(err, io.EOF) {
+			return http.StatusOK, nil
+		}
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			return http.StatusRequestEntityTooLarge, errors.New("request body too large")
+		}
+		return http.StatusBadRequest, errors.New("invalid JSON request body")
+	}
+
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "GET required"})
+			return
+		}
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "whist-mcp", "version": serverVersion})
 	})
 
 	mux.HandleFunc("/openapi.json", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, whistOpenAPISpec(r))
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "GET required"})
+			return
+		}
+		writeJSON(w, http.StatusOK, whistOpenAPISpec(r, opts.PublicURL))
 	})
 
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required for /mcp"})
 			return
 		}
-		body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+		r.Body = http.MaxBytesReader(w, r.Body, maxHTTPBodyBytes)
+		body, err := io.ReadAll(r.Body)
 		if err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "request body too large"})
+				return
+			}
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "failed to read body"})
 			return
 		}
-		resp := s.HandleRPC(body)
+		resp := s.handleRPCInternal(body, true)
 		if resp == nil {
 			w.WriteHeader(http.StatusAccepted)
 			return
@@ -916,12 +1198,16 @@ func (s *Server) HTTPHandler(rateLimitPerMin int) http.Handler {
 
 	mux.HandleFunc("/v1/games", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
 			return
 		}
 		var args NewGameArgs
-		_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&args)
-		view, err := s.NewGame(args)
+		if status, err := decodeBody(w, r, &args, true); err != nil {
+			writeJSON(w, status, map[string]string{"error": err.Error()})
+			return
+		}
+		view, err := s.newGameInternal(args, true)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
@@ -931,12 +1217,13 @@ func (s *Server) HTTPHandler(rateLimitPerMin int) http.Handler {
 
 	mux.HandleFunc("/v1/games/state", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
 			return
 		}
 		var args SessionRefArgs
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&args); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		if status, err := decodeBody(w, r, &args, false); err != nil {
+			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return
 		}
 		view, err := s.GetState(args)
@@ -949,12 +1236,13 @@ func (s *Server) HTTPHandler(rateLimitPerMin int) http.Handler {
 
 	mux.HandleFunc("/v1/games/play", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
 			return
 		}
 		var args PlayCardArgs
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&args); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		if status, err := decodeBody(w, r, &args, false); err != nil {
+			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return
 		}
 		view, err := s.PlayCard(args)
@@ -967,12 +1255,13 @@ func (s *Server) HTTPHandler(rateLimitPerMin int) http.Handler {
 
 	mux.HandleFunc("/v1/games/next-round", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
 			return
 		}
 		var args SessionRefArgs
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&args); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		if status, err := decodeBody(w, r, &args, false); err != nil {
+			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return
 		}
 		view, err := s.NextRound(args)
@@ -985,12 +1274,13 @@ func (s *Server) HTTPHandler(rateLimitPerMin int) http.Handler {
 
 	mux.HandleFunc("/v1/games/coach", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", "POST")
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST required"})
 			return
 		}
 		var args SessionRefArgs
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&args); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		if status, err := decodeBody(w, r, &args, false); err != nil {
+			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return
 		}
 		adv, err := s.AskCoach(args)
@@ -1004,13 +1294,13 @@ func (s *Server) HTTPHandler(rateLimitPerMin int) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Mcp-Session-Id")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		if r.URL.Path != "/healthz" {
-			ip := clientIP(r)
+			ip := clientIP(r, opts.TrustProxy)
 			if !limiter.allow(ip) {
 				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 				return
@@ -1020,9 +1310,14 @@ func (s *Server) HTTPHandler(rateLimitPerMin int) http.Handler {
 	})
 }
 
-func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		return strings.TrimSpace(strings.Split(xff, ",")[0])
+func clientIP(r *http.Request, trustProxy bool) string {
+	if trustProxy {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
+				return ip
+			}
+		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
@@ -1037,12 +1332,16 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func whistOpenAPISpec(r *http.Request) map[string]any {
-	scheme := "https"
-	if r.TLS == nil && (strings.HasPrefix(r.Host, "localhost") || strings.HasPrefix(r.Host, "127.0.0.1")) {
-		scheme = "http"
+func whistOpenAPISpec(r *http.Request, publicURL string) map[string]any {
+	serverURL := publicURL
+	if serverURL == "" {
+		scheme := "https"
+		host := r.Host
+		if r.TLS == nil && (strings.HasPrefix(host, "localhost") || strings.HasPrefix(host, "127.0.0.1") || strings.HasPrefix(host, "[::1]")) {
+			scheme = "http"
+		}
+		serverURL = fmt.Sprintf("%s://%s", scheme, host)
 	}
-	serverURL := fmt.Sprintf("%s://%s", scheme, r.Host)
 	return map[string]any{
 		"openapi": "3.1.0",
 		"info": map[string]any{
@@ -1052,16 +1351,16 @@ func whistOpenAPISpec(r *http.Request) map[string]any {
 		},
 		"servers": []map[string]string{{"url": serverURL}},
 		"paths": map[string]any{
-			"/v1/games":            openAPIPost("newGame", "Start a new Whist match and deal Round 1."),
-			"/v1/games/state":      openAPIPost("getState", "Get current public table state and your hand."),
-			"/v1/games/play":       openAPIPost("playCard", "Play a legal card and advance bot turns."),
-			"/v1/games/next-round": openAPIPost("nextRound", "Deal the next round in the active match."),
-			"/v1/games/coach":      openAPIPost("askCoach", "Get a Go PIMC AI Coach move recommendation."),
+			"/v1/games":            openAPIPost("newGame", "Start a new Whist match and deal Round 1.", newGameSchema()),
+			"/v1/games/state":      openAPIPost("getState", "Get current public table state and your hand.", sessionRefSchema()),
+			"/v1/games/play":       openAPIPost("playCard", "Play a legal card and advance bot turns.", playCardSchema()),
+			"/v1/games/next-round": openAPIPost("nextRound", "Deal the next round in the active match.", sessionRefSchema()),
+			"/v1/games/coach":      openAPIPost("askCoach", "Get a Go PIMC AI Coach move recommendation.", sessionRefSchema()),
 		},
 	}
 }
 
-func openAPIPost(opID, summary string) map[string]any {
+func openAPIPost(opID, summary string, schema map[string]any) map[string]any {
 	return map[string]any{
 		"post": map[string]any{
 			"operationId": opID,
@@ -1070,7 +1369,7 @@ func openAPIPost(opID, summary string) map[string]any {
 				"required": false,
 				"content": map[string]any{
 					"application/json": map[string]any{
-						"schema": map[string]any{"type": "object"},
+						"schema": schema,
 					},
 				},
 			},

@@ -5,7 +5,7 @@ package engine
 //   - Dealer = East (Seat 3) whose 13th card (Turn-Up) is 6♥ => Hearts is Trump!
 //   - Seat 0 (South / You) leads Trick 1 immediately!
 //   - You hold strong Hearts (A♥, K♥, Q♥, 9♥, 4♥), a solid Spade sequence (K♠, Q♠, J♠, 5♠),
-//     A♣, 8♣, and a singleton 7♦ (quick Diamond void for a textbook ruff!).
+//     A♣, 8♣, 3♣, and a singleton 7♦ (quick Diamond void for a textbook ruff!).
 //   - Partner Mina (Seat 2 / North) holds J♥, 10♥, A♠, K♣, Q♣, giving a crisp, rewarding 9-10 trick partnership!
 func NewTutorialRound() *State {
 	south := []Card{

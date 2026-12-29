@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261228h';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261228j';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -88,7 +88,14 @@ export const STRINGS = {
     tricksWonTooltip: '{n} tricks won',
     tricksWonTooltipOne: '1 trick won',
     matchRoadCompact: '{goal} pts = 1 Set · 2 Sets = Match',
-    matchSetsShort: '2 Sets 🏆',
+    matchSetsShort: '2 Sets',
+    ariaTricksGauge: 'Tricks won this round',
+    ariaMatchProgress: 'Match progress',
+    ariaTeamScoreboard: 'Team scoreboard. Activate to toggle scoring legend',
+    ariaToggleLegend: 'Toggle scoring legend',
+    ariaYourHand: 'Your hand',
+    ariaGuideSections: 'Guide sections',
+    ariaRoundSummary: 'Round summary',
     matchRoadGoalUs: 'Need {need} pt{s} for Set · 2 Sets = Match Win',
     matchRoadOneSetAway: '1 Set away! {need} pts wins Match',
     matchRoadRubberPoint: 'Match Point! {need} more pt{s} wins Match',
@@ -282,7 +289,14 @@ export const STRINGS = {
     tricksWonTooltip: '{n}트릭 획득',
     tricksWonTooltipOne: '1트릭 획득',
     matchRoadCompact: '{goal}점 = 1세트 · 2세트 = 매치',
-    matchSetsShort: '2세트 🏆',
+    matchSetsShort: '2세트',
+    ariaTricksGauge: '이번 라운드 획득 트릭',
+    ariaMatchProgress: '매치 진행 현황',
+    ariaTeamScoreboard: '팀 점수판. 눌러서 점수 설명 열기 또는 닫기',
+    ariaToggleLegend: '점수 설명 열기 또는 닫기',
+    ariaYourHand: '내 손패',
+    ariaGuideSections: '가이드 목차',
+    ariaRoundSummary: '라운드 결과',
     matchRoadGoalUs: '세트까지 {need}점 · 2세트 선취 = 매치 승리',
     matchRoadOneSetAway: '매치 승리까지 1세트! {need}점 모으면 승리',
     matchRoadRubberPoint: '매치 포인트! {need}점 더 얻으면 매치 승리',
@@ -384,7 +398,7 @@ export const STRINGS = {
     coach_lead_top_honor: '{card} 선공: 연속된 높은 카드 중 최상위 카드로 압박합니다.',
     coach_lead_long_suit: '{card} 선공: 가장 긴 무늬로 공략합니다.',
     coach_lead_short_suit: '{card} 선공: 짧은 무늬를 비워 트럼프 제압 기회를 만듭니다.',
-    coach_ruff: '{card} 러프: 선공 무늬가 없어 트럼프로 땁니다.',
+    coach_ruff: '{card} 트럼프 제압: 선공 무늬가 없어 트럼프로 땁니다.',
     coach_overtake_partner: '{card} 내기: 파트너 카드를 넘겨받아 선공권을 잡습니다.',
     coach_fourth_win_cheap: '{card} 내기: 마지막 순서라 이길 수 있는 가장 낮은 카드로 땁니다.',
     coach_third_high: '{card} 내기: 세 번째 순서는 높은 카드로 압박합니다.',

@@ -94,4 +94,28 @@ for (const lang of ['en', 'ko']) {
   }
 }
 
-console.log(`✅ Whist i18n & banter audit passed (${enKeys.length} EN/KO keys, 0 missing, 0 unused, 100% placeholder parity)`);
+// 5. Cache-buster ?v= consistency across web/index.html and web/js/**/*.js
+function listFiles(dir, exts) {
+  const out = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) out.push(...listFiles(full, exts));
+    else if (exts.some((ext) => ent.name.endsWith(ext))) out.push(full);
+  }
+  return out;
+}
+const versionTokens = new Map();
+for (const file of [path.join(ROOT, 'web/index.html'), ...listFiles(path.join(ROOT, 'web/js'), ['.js'])]) {
+  const txt = fs.readFileSync(file, 'utf8');
+  for (const m of txt.matchAll(/\?v=([A-Za-z0-9._-]+)/g)) {
+    const v = m[1];
+    if (!versionTokens.has(v)) versionTokens.set(v, []);
+    versionTokens.get(v).push(path.relative(ROOT, file));
+  }
+}
+assert(
+  versionTokens.size === 1,
+  `Mismatched ?v= cache-buster tokens across web/: ${JSON.stringify(Object.fromEntries(versionTokens))}`
+);
+
+console.log(`✅ Whist i18n, banter & asset-version audit passed (${enKeys.length} EN/KO keys, 0 missing, 0 unused, uniform ?v=${[...versionTokens.keys()][0]})`);

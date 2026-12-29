@@ -72,6 +72,9 @@ type PlayDecision struct {
 // 4th-best longest suit lead, top of touching honors, draw trumps with length,
 // 2nd-hand low, 3rd-hand high, 4th-hand cheapest win, and ruffing voids without over-ruffing partner.
 func SelectTacticalCard(state *State, player int, belief *BeliefState, rng *rand.Rand, noise float64) Card {
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
 	leg := AnalyzeHandLegality(state, player)
 	moves := leg.LegalCards
 	if len(moves) == 0 {
@@ -371,24 +374,23 @@ type worldSlot struct {
 
 func sampleDeterminizedWorld(state *State, viewer int, belief *BeliefState, rng *rand.Rand) *State {
 	sim := state.Clone()
-	slots := make([]worldSlot, 0, NumPlayers-1)
+	baseSlots := make([]worldSlot, 0, NumPlayers-1)
 	for p := 0; p < NumPlayers; p++ {
 		if p == viewer {
 			continue
 		}
-		slots = append(slots, worldSlot{
+		baseSlots = append(baseSlots, worldSlot{
 			player: p,
 			need:   len(state.Hands[p]),
-			cards:  make([]Card, 0, len(state.Hands[p])),
 		})
 	}
 
 	// Pin publicly known Dealer TurnUpCard if still unplayed and not in viewer's hand!
+	pinnedIdx := -1
 	if belief.KnownDealerC >= 0 {
-		for i := range slots {
-			if slots[i].player == state.Dealer && slots[i].need > 0 {
-				slots[i].cards = append(slots[i].cards, belief.KnownDealerC)
-				slots[i].need--
+		for i := range baseSlots {
+			if baseSlots[i].player == state.Dealer && baseSlots[i].need > 0 {
+				pinnedIdx = i
 				break
 			}
 		}
@@ -396,66 +398,112 @@ func sampleDeterminizedWorld(state *State, viewer int, belief *BeliefState, rng 
 
 	pool := make([]Card, len(belief.UnseenCards))
 	copy(pool, belief.UnseenCards)
-	for i := len(pool) - 1; i > 0; i-- {
-		j := rng.IntN(i + 1)
-		pool[i], pool[j] = pool[j], pool[i]
-	}
 
-	// Place most-constrained suits first so inferred voids satisfy cleanly.
-	sort.SliceStable(pool, func(i, j int) bool {
-		vi, vj := 0, 0
-		si, sj := pool[i].Suit(), pool[j].Suit()
-		for p := 0; p < NumPlayers; p++ {
-			if belief.Voids[p][si] {
-				vi++
+	// Retry up to 16 attempts if greedy assignment hits a void fallback.
+	const maxAttempts = 16
+	var bestSlots []worldSlot
+	eligible := make([]int, 0, len(baseSlots))
+
+	for attempt := 0; attempt < maxAttempts; attempt++ {
+		for i := len(pool) - 1; i > 0; i-- {
+			j := rng.IntN(i + 1)
+			pool[i], pool[j] = pool[j], pool[i]
+		}
+
+		// Place most-constrained suits first so inferred voids satisfy cleanly.
+		sort.SliceStable(pool, func(i, j int) bool {
+			vi, vj := 0, 0
+			si, sj := pool[i].Suit(), pool[j].Suit()
+			for p := 0; p < NumPlayers; p++ {
+				if belief.Voids[p][si] {
+					vi++
+				}
+				if belief.Voids[p][sj] {
+					vj++
+				}
 			}
-			if belief.Voids[p][sj] {
-				vj++
+			return vi > vj
+		})
+
+		slots := make([]worldSlot, len(baseSlots))
+		for i, bs := range baseSlots {
+			slots[i] = worldSlot{
+				player: bs.player,
+				need:   bs.need,
+				cards:  make([]Card, 0, bs.need),
 			}
 		}
-		return vi > vj
-	})
-
-	eligible := make([]int, 0, len(slots))
-	for _, card := range pool {
-		eligible = eligible[:0]
-		s := card.Suit()
-		for i := range slots {
-			if slots[i].need > 0 && !belief.Voids[slots[i].player][s] {
-				eligible = append(eligible, i)
-			}
+		if pinnedIdx >= 0 {
+			slots[pinnedIdx].cards = append(slots[pinnedIdx].cards, belief.KnownDealerC)
+			slots[pinnedIdx].need--
 		}
-		if len(eligible) == 0 {
+
+		usedFallback := false
+		for _, card := range pool {
+			eligible = eligible[:0]
+			s := card.Suit()
 			for i := range slots {
-				if slots[i].need > 0 {
+				if slots[i].need > 0 && !belief.Voids[slots[i].player][s] {
 					eligible = append(eligible, i)
 				}
 			}
-		}
-		totalNeed := 0
-		for _, idx := range eligible {
-			totalNeed += slots[idx].need
-		}
-		pick := rng.IntN(totalNeed)
-		chosen := eligible[len(eligible)-1]
-		for _, idx := range eligible {
-			pick -= slots[idx].need
-			if pick < 0 {
-				chosen = idx
+			if len(eligible) == 0 {
+				usedFallback = true
+				for i := range slots {
+					if slots[i].need > 0 {
+						eligible = append(eligible, i)
+					}
+				}
+			}
+			totalNeed := 0
+			for _, idx := range eligible {
+				totalNeed += slots[idx].need
+			}
+			if totalNeed == 0 {
 				break
 			}
+			pick := rng.IntN(totalNeed)
+			chosen := eligible[len(eligible)-1]
+			for _, idx := range eligible {
+				pick -= slots[idx].need
+				if pick < 0 {
+					chosen = idx
+					break
+				}
+			}
+			slots[chosen].cards = append(slots[chosen].cards, card)
+			slots[chosen].need--
 		}
-		slots[chosen].cards = append(slots[chosen].cards, card)
-		slots[chosen].need--
+
+		bestSlots = slots
+		if !usedFallback {
+			break
+		}
 	}
 
-	for _, sl := range slots {
+	for _, sl := range bestSlots {
 		sim.Hands[sl.player] = sl.cards
 	}
 	return sim
 }
 
-func rolloutWorldToEnd(sim *State, rng *rand.Rand) [2]int {
+func computeFirstPlainLeads(state *State) [NumPlayers]Suit {
+	leads := [NumPlayers]Suit{-1, -1, -1, -1}
+	for _, tr := range state.CompletedTricks {
+		if len(tr.Plays) > 0 && tr.LeadSuit != state.TrumpSuit && leads[tr.Leader] < 0 {
+			leads[tr.Leader] = tr.LeadSuit
+		}
+	}
+	if len(state.CurrentTrick) > 0 {
+		lead := state.CurrentTrick[0]
+		if state.TrickLeadSuit != state.TrumpSuit && leads[lead.Player] < 0 {
+			leads[lead.Player] = state.TrickLeadSuit
+		}
+	}
+	return leads
+}
+
+func rolloutWorldToEnd(sim *State, baseBelief *BeliefState, baseFirstLeads [NumPlayers]Suit, rng *rand.Rand) [2]int {
 	var played [DeckSize]bool
 	for c := 0; c < DeckSize; c++ {
 		played[c] = true
@@ -467,41 +515,18 @@ func rolloutWorldToEnd(sim *State, rng *rand.Rand) [2]int {
 			rem[c.Suit()]++
 		}
 	}
-	var voids [4][4]bool
-	firstPlainLead := [4]Suit{-1, -1, -1, -1}
-	for _, tr := range sim.CompletedTricks {
-		if len(tr.Plays) > 0 && tr.LeadSuit != sim.TrumpSuit && firstPlainLead[tr.Leader] < 0 {
-			firstPlainLead[tr.Leader] = tr.LeadSuit
-		}
-		for i, pl := range tr.Plays {
-			if i > 0 && pl.Card.Suit() != tr.LeadSuit {
-				voids[pl.Player][tr.LeadSuit] = true
-			}
-		}
-	}
-	if len(sim.CurrentTrick) > 0 {
-		lead := sim.CurrentTrick[0]
-		if sim.TrickLeadSuit != sim.TrumpSuit && firstPlainLead[lead.Player] < 0 {
-			firstPlainLead[lead.Player] = sim.TrickLeadSuit
-		}
-		for i, pl := range sim.CurrentTrick {
-			if i > 0 && pl.Card.Suit() != sim.TrickLeadSuit {
-				voids[pl.Player][sim.TrickLeadSuit] = true
-			}
-		}
-	}
 
+	firstPlainLead := baseFirstLeads
 	var light BeliefState
-	initBelief := BuildBelief(sim, sim.CurrentPlayer)
 	light.Trump = sim.TrumpSuit
 	light.Dealer = sim.Dealer
 	light.KnownDealerC = NoCard
 	light.Played = played
-	light.Voids = voids
-	light.TrumpCall = initBelief.TrumpCall
-	light.WeakDiscard = initBelief.WeakDiscard
-	light.StrongDiscard = initBelief.StrongDiscard
-	light.PeterStarted = initBelief.PeterStarted
+	light.Voids = baseBelief.Voids
+	light.TrumpCall = baseBelief.TrumpCall
+	light.WeakDiscard = baseBelief.WeakDiscard
+	light.StrongDiscard = baseBelief.StrongDiscard
+	light.PeterStarted = baseBelief.PeterStarted
 
 	for sim.Phase == PhasePlaying {
 		p := sim.CurrentPlayer
@@ -576,14 +601,15 @@ func pruneEquivalentMoves(state *State, moves []Card, played *[DeckSize]bool) []
 	return kept
 }
 
-// playTiebreak provides a tiny deterministic preference (never overriding a real trick gain)
-// so exact Monte Carlo ties follow natural Whist conventions: always shed the lowest card when
-// losing a trick, win as cheaply as possible, and save trumps when discarding.
+// playTiebreak provides a tiny deterministic preference (strictly below a single-world
+// trick delta so it never overrides a real Monte Carlo trick gain): shed the lowest card
+// when losing a trick, win cheaply, and save trumps when discarding.
 func playTiebreak(state *State, player int, c Card) float64 {
+	const scale = 0.01
 	trump := state.TrumpSuit
 	if len(state.CurrentTrick) == 0 {
 		// On lead, gently prefer preserving mid-high non-honors over burning them on a tie
-		return -float64(c.Rank()) * 0.02
+		return -float64(c.Rank()) * 0.02 * scale
 	}
 	hyp := make([]TrickPlay, len(state.CurrentTrick)+1)
 	copy(hyp, state.CurrentTrick)
@@ -599,14 +625,14 @@ func playTiebreak(state *State, player int, c Card) float64 {
 			if c.Suit() == trump && state.TrickLeadSuit != trump {
 				sc -= 2.5
 			}
-			return sc
+			return sc * scale
 		}
 		// Partner is winning: play the lowest card and keep trumps
 		sc := -float64(c.Rank()) * 0.12
 		if c.Suit() == trump && state.TrickLeadSuit != trump {
 			sc -= 2.5
 		}
-		return sc
+		return sc * scale
 	}
 	if weTake {
 		// Win with the cheapest winning card (e.g. J over Q, low trump over high trump)
@@ -614,14 +640,14 @@ func playTiebreak(state *State, player int, c Card) float64 {
 		if c.Suit() == trump && state.TrickLeadSuit != trump {
 			sc -= 0.4
 		}
-		return sc
+		return sc * scale
 	}
 	// Losing or discarding: always play the lowest possible card and preserve trumps
 	sc := -float64(c.Rank()) * 0.28
 	if c.Suit() == trump {
 		sc -= 2.5
 	}
-	return sc
+	return sc * scale
 }
 
 // ChoosePlayCard selects the optimal card for player using Casual/Club/Master presets.
@@ -633,6 +659,9 @@ func ChoosePlayCard(state *State, player int, diff Difficulty, rng *rand.Rand) P
 // Levels 0..24 use tactical heuristics with declining noise; levels 25..100 scale determinized
 // Monte Carlo rollout depth from Parlor (12 worlds) through Grandmaster (115 worlds).
 func ChoosePlayCardWithLevel(state *State, player int, diff Difficulty, aiLevel int, rng *rand.Rand) PlayDecision {
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
 	leg := AnalyzeHandLegality(state, player)
 	if len(leg.LegalCards) == 0 {
 		return PlayDecision{Card: NoCard, ReasonKey: "coach_general", WinRatePct: -1}
@@ -689,7 +718,26 @@ func ChoosePlayCardWithLevel(state *State, player int, diff Difficulty, aiLevel 
 		mcJitter = float64(45-level) * 0.45
 	}
 
+	baseFirstLeads := computeFirstPlainLeads(state)
+
 	for _, cand := range candidates {
+		candBelief := belief
+		candLeads := baseFirstLeads
+		if len(state.CurrentTrick) == 0 {
+			if cand.Suit() != state.TrumpSuit && candLeads[player] < 0 {
+				candLeads[player] = cand.Suit()
+			}
+		} else if cand.Suit() != state.TrickLeadSuit {
+			candBelief.Voids[player][state.TrickLeadSuit] = true
+			if cand.Suit() != state.TrumpSuit {
+				if cand.Rank() <= Rank6 {
+					candBelief.WeakDiscard[player][cand.Suit()] = true
+				} else if cand.Rank() <= Rank10 {
+					candBelief.StrongDiscard[player][cand.Suit()] = true
+				}
+			}
+		}
+
 		totalUtil := 0.0
 		wins := 0
 		for w := 0; w < worlds; w++ {
@@ -697,7 +745,7 @@ func ChoosePlayCardWithLevel(state *State, player int, diff Difficulty, aiLevel 
 			applyPlayInPlace(sim, player, cand, false)
 			var tricks [2]int
 			if sim.Phase == PhasePlaying {
-				tricks = rolloutWorldToEnd(sim, rng)
+				tricks = rolloutWorldToEnd(sim, &candBelief, candLeads, rng)
 			} else {
 				tricks = sim.TricksWonByTeam
 			}

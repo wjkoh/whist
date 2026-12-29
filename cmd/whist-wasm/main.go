@@ -82,14 +82,23 @@ func handleCall(_ js.Value, args []js.Value) (out any) {
 		if req.State == nil {
 			return encodeResp(apiResponse{OK: false, Error: "state required"})
 		}
+		if err := validateState(req.State); err != nil {
+			return encodeResp(apiResponse{OK: false, Error: err.Error()})
+		}
 		return encodeStateResp(req.State)
 
 	case "computeDecision":
 		if req.State == nil {
 			return encodeResp(apiResponse{OK: false, Error: "state required"})
 		}
+		if err := validateState(req.State); err != nil {
+			return encodeResp(apiResponse{OK: false, Error: err.Error()})
+		}
 		if req.Player < 0 || req.Player >= engine.NumPlayers {
 			return encodeResp(apiResponse{OK: false, Error: "invalid player"})
+		}
+		if req.State.Phase != engine.PhasePlaying || req.Player != req.State.CurrentPlayer {
+			return encodeResp(apiResponse{OK: false, Error: "not player's active turn"})
 		}
 		diff := req.Difficulty
 		if diff == "" {
@@ -105,6 +114,32 @@ func handleCall(_ js.Value, args []js.Value) (out any) {
 	default:
 		return encodeResp(apiResponse{OK: false, Error: "unknown op: " + req.Op})
 	}
+}
+
+func validateState(st *engine.State) error {
+	if st.Dealer < 0 || st.Dealer >= engine.NumPlayers {
+		return fmt.Errorf("invalid dealer seat: %d", st.Dealer)
+	}
+	if st.Phase != engine.PhasePlaying && st.Phase != engine.PhaseRoundEnd {
+		return fmt.Errorf("invalid phase: %q", st.Phase)
+	}
+	if st.Phase == engine.PhasePlaying && (st.CurrentPlayer < 0 || st.CurrentPlayer >= engine.NumPlayers) {
+		return fmt.Errorf("invalid current player: %d", st.CurrentPlayer)
+	}
+	if st.Phase == engine.PhaseRoundEnd && st.CurrentPlayer != -1 && (st.CurrentPlayer < 0 || st.CurrentPlayer >= engine.NumPlayers) {
+		return fmt.Errorf("invalid current player: %d", st.CurrentPlayer)
+	}
+	if st.TrumpSuit < engine.SuitSpades || st.TrumpSuit > engine.SuitClubs {
+		return fmt.Errorf("invalid trump suit: %d", st.TrumpSuit)
+	}
+	for p := 0; p < engine.NumPlayers; p++ {
+		for _, c := range st.Hands[p] {
+			if c < 0 || int(c) >= engine.DeckSize {
+				return fmt.Errorf("invalid card %d in seat %d hand", c, p)
+			}
+		}
+	}
+	return nil
 }
 
 func encodeStateResp(st *engine.State) string {

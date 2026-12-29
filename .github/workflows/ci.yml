@@ -22,8 +22,10 @@ jobs:
         run: go test -race -count=1 ./...
       - name: Build WASM engine
         run: GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o ./web/whist.wasm ./cmd/whist-wasm
-      - name: Build simulation CLI
-        run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" ./cmd/whist-sim
+      - name: Build simulation and MCP binaries
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" ./cmd/whist-sim
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" ./cmd/whist-mcp
 
   e2e-browser:
     name: Real-World Chrome Human-Play E2E
@@ -62,5 +64,6 @@ jobs:
       - name: Verify flake check and sandboxed Nix build
         run: |
           nix flake check --no-build
-          nix build --no-link
+          nix build --no-link .#default .#whist-mcp
           nix run . -- -version
+          nix run .#whist-mcp -- -version

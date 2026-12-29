@@ -1,0 +1,21 @@
+{
+  "name": "Whist — Classic 4-Player Partnership Card Game",
+  "short_name": "Whist",
+  "description": "Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141822",
+  "theme_color": "#191c24",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

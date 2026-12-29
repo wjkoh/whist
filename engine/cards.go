@@ -104,6 +104,9 @@ func NewDeck() []Card {
 
 // ShuffleDeck returns a freshly shuffled 52-card deck using rng.
 func ShuffleDeck(rng *rand.Rand) []Card {
+	if rng == nil {
+		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	}
 	deck := NewDeck()
 	for i := len(deck) - 1; i > 0; i-- {
 		j := rng.IntN(i + 1)
@@ -148,9 +151,17 @@ func SortHand(cards []Card, trump Suit) []Card {
 		suitPri[s] = i
 	}
 
+	suitPriority := func(c Card) int {
+		s := c.Suit()
+		if s < 0 || int(s) >= len(suitPri) {
+			return len(suitPri)
+		}
+		return suitPri[s]
+	}
+
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
-		pa, pb := suitPri[a.Suit()], suitPri[b.Suit()]
+		pa, pb := suitPriority(a), suitPriority(b)
 		if pa != pb {
 			return pa < pb
 		}

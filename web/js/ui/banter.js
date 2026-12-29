@@ -1,8 +1,8 @@
 // Whist — Context-Aware Bot Avatar Easter Egg Banter (EN / KO)
 // Strictly uses publicly observable table state only (never reads private bot hands).
 
-import { SUIT_SYMBOLS, cardSuit, formatCardText } from './cards-svg.js?v=20261228i';
-import { SUIT_NAMES } from '../i18n.js?v=20261228i';
+import { SUIT_SYMBOLS, cardSuit, formatCardText } from './cards-svg.js?v=20261228j';
+import { SUIT_NAMES } from '../i18n.js?v=20261228j';
 
 // Seats: 1 = Junho (West, Opponent), 2 = Mina (North, Partner), 3 = Taehyun (East, Opponent)
 const POKE_LINES = {
@@ -104,11 +104,11 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
   if (botRuffed) {
     if (seat === 2) {
       urgent.push(
-        isKo ? '트럼프 컷 성공! 아껴둔 보람이 있네요.' : 'Ruffed it! Saved that trump just in time.'
+        isKo ? '트럼프 제압 성공! 아껴둔 보람이 있네요.' : 'Ruffed it! Saved that trump just in time.'
       );
     } else if (seat === 1) {
       urgent.push(
-        isKo ? '트럼프 컷! 이건 예상 못 했죠?' : 'Snipped with trump! Didn\'t see that coming?'
+        isKo ? '트럼프 제압! 이건 예상 못 했죠?' : 'Snipped with trump! Didn\'t see that coming?'
       );
     } else {
       urgent.push(
@@ -310,7 +310,7 @@ export function pickWhistBanter(seat, ctx, lang = 'en') {
       );
     } else {
       ambient.push(
-        isKo ? '차분하게 한 판 즐겨보죠.' : 'A calm parlor game. Enjoy the hand.'
+        isKo ? '차분하게 한 판 즐겨보죠.' : 'A calm parlor game. Enjoy the round.'
       );
     }
   }

@@ -13,9 +13,10 @@ tasks:
       - go test -race -count=1 ./...
 
   test:e2e:
-    desc: Run real-world headless Chrome desktop + mobile touch E2E tests against compiled WASM app
+    desc: Run EN/KO audit plus real-world headless Chrome desktop and mobile touch E2E tests
     deps: ["build:wasm"]
     cmds:
+      - node ./e2e/i18n_audit.mjs
       - node ./e2e/play_e2e.mjs
       - node ./e2e/mobile_e2e.mjs
 
@@ -48,11 +49,12 @@ tasks:
         fi
 
   build:
-    desc: Run Go tests and compile WebAssembly engine plus simulation CLI
+    desc: Run Go tests and compile WebAssembly engine plus CLI and MCP binaries
     deps: [test, "build:wasm"]
     cmds:
       - mkdir -p bin
       - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./bin/whist-sim ./cmd/whist-sim
+      - CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./bin/whist-mcp ./cmd/whist-mcp
 
   dev:
     desc: Build WASM and serve web/ locally on http://localhost:8091

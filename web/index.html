@@ -6,9 +6,30 @@
   <title>Whist | Classic 4-Player Partnership Card Game</title>
   <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
+  <link rel="canonical" href="https://whist.wjkoh.com/" />
+  <link rel="alternate" hreflang="en" href="https://whist.wjkoh.com/" />
+  <link rel="alternate" hreflang="ko" href="https://whist.wjkoh.com/?lang=ko" />
+  <link rel="alternate" hreflang="x-default" href="https://whist.wjkoh.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Whist" />
+  <meta property="og:title" content="Whist — Classic 4-Player Partnership Card Game" />
+  <meta property="og:description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with zig-zag trick stacks, interactive tutorial, printable offline kit, and EN/KO support." />
+  <meta property="og:url" content="https://whist.wjkoh.com/" />
+  <meta property="og:image" content="https://whist.wjkoh.com/assets/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Whist pixel-art 4-player partnership card table with trump indicator, scoreboard, and playing cards" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Whist — Classic 4-Player Partnership Card Game" />
+  <meta name="twitter:description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots. Free, open-source, EN/KO." />
+  <meta name="twitter:image" content="https://whist.wjkoh.com/assets/og-image.png" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="icon" href="./favicon.ico" sizes="32x32" />
-  <link rel="stylesheet" href="./css/style.css?v=20261228i" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./site.webmanifest" />
+  <link rel="stylesheet" href="./css/style.css?v=20261228j" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -107,7 +128,7 @@
 
       <!-- Action Keys -->
       <div class="hud-actions">
-        <button type="button" id="btn-tracker" class="hud-btn hud-btn-indigo">
+        <button type="button" id="btn-tracker" class="hud-btn hud-btn-indigo" aria-expanded="false" aria-controls="tracker-drawer">
           <span class="ico">▦</span><span id="lbl-tracker">Cards</span>
         </button>
         <button type="button" id="btn-guide" class="hud-btn hud-btn-amber">
@@ -138,7 +159,7 @@
 
     <!-- Main Right Playfield -->
     <div class="playfield-col">
-      <div id="tutorial-banner" class="tutorial-banner hidden">
+      <div id="tutorial-banner" class="tutorial-banner hidden" role="status" aria-live="polite">
         <span class="tut-pill" id="tut-pill">TUTORIAL</span>
         <p id="tut-message"></p>
         <button type="button" id="btn-tut-exit" class="btn btn-sm btn-ghost">Exit Tutorial</button>
@@ -146,7 +167,7 @@
 
       <main class="table-stage" id="table-stage">
         <!-- Compact Visual Mobile/Tablet Team Bar (Directly above opponent seats) -->
-        <div class="mobile-team-strip" id="mobile-team-strip" aria-label="Team scoreboard">
+        <div class="mobile-team-strip" id="mobile-team-strip" role="button" tabindex="0" aria-expanded="false" aria-label="Team scoreboard">
           <div class="mts-meta-row" id="mts-meta-row">
             <span class="mts-trump" id="mts-trump"></span>
             <span class="mts-ai" id="mts-ai"></span>
@@ -171,7 +192,7 @@
           <section class="seat seat-3" id="seat-3" data-seat="3"></section>
         </div>
 
-        <div id="table-banner" class="table-banner hidden"></div>
+        <div id="table-banner" class="table-banner hidden" role="status" aria-live="polite"></div>
         <div id="impact-layer" class="impact-layer" aria-hidden="true"></div>
 
         <!-- Center 4-Card Trick Arena -->
@@ -189,7 +210,7 @@
       </main>
 
       <!-- AI Coach Floating Popover (Docked strip on mobile) -->
-      <aside id="coach-popover" class="coach-popover hidden">
+      <aside id="coach-popover" class="coach-popover hidden" role="status" aria-live="polite">
         <div class="coach-head">
           <strong id="coach-title">AI Coach</strong>
           <span id="coach-winrate" class="coach-winrate hidden"></span>
@@ -201,7 +222,7 @@
       <!-- Bottom Player Dock (Seat 0: South / You) -->
       <footer class="player-dock" id="player-dock">
         <div class="dock-status-row">
-          <div id="hint-strip" class="hint-strip">
+          <div id="hint-strip" class="hint-strip" role="status" aria-live="polite">
             <span id="hint-strip-text"></span>
           </div>
           <button type="button" id="btn-coach" class="hint-chip" aria-pressed="false" title="Hint">
@@ -379,8 +400,8 @@
             <input type="checkbox" id="chk-badges" checked />
           </label>
           <label class="setting-toggle">
-            <span id="s-coach-lbl">AI Coach</span>
-            <input type="checkbox" id="chk-coach" checked />
+            <span id="s-coach-lbl">Auto-Coach (Every Turn)</span>
+            <input type="checkbox" id="chk-coach" />
           </label>
           <label class="setting-toggle">
             <span id="s-hints-lbl">Rule Hints</span>
@@ -409,7 +430,7 @@
           <div class="setting-pdf-row">
             <div class="setting-pdf-copy">
               <strong id="s-pdf-lbl">Offline Guide &amp; Scorecard</strong>
-              <small id="s-pdf-sub">2-page printable US Letter PDF</small>
+              <small id="s-pdf-sub">2-page printable US Letter PDF (rules, example &amp; 4-match scorecard)</small>
             </div>
             <div class="setting-pdf-actions">
               <a id="btn-settings-pdf-view" class="btn btn-secondary btn-sm" href="./assets/whist-offline-kit-en.pdf" target="_blank" rel="noopener noreferrer">Print</a>
@@ -433,6 +454,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261228i"></script>
+  <script type="module" src="./js/app.js?v=20261228j"></script>
 </body>
 </html>

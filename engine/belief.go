@@ -45,6 +45,9 @@ func BuildBelief(state *State, viewer int) BeliefState {
 
 	processTrick := func(plays []TrickPlay, leadSuit Suit, trickComplete bool, winner int) {
 		for idx, pl := range plays {
+			if pl.Card < 0 || int(pl.Card) >= DeckSize || pl.Player < 0 || pl.Player >= NumPlayers {
+				continue
+			}
 			b.Played[pl.Card] = true
 			if idx == 0 {
 				if pl.Player == b.Partner && b.PartnerLead < 0 && leadSuit != state.TrumpSuit {
@@ -94,12 +97,16 @@ func BuildBelief(state *State, viewer int) BeliefState {
 			known[c] = true
 		}
 	}
-	for _, c := range state.Hands[viewer] {
-		known[c] = true
+	if viewer >= 0 && viewer < NumPlayers {
+		for _, c := range state.Hands[viewer] {
+			if c >= 0 && int(c) < DeckSize {
+				known[c] = true
+			}
+		}
 	}
 
 	// Dealer's TurnUpCard is legally known to belong to Dealer until played.
-	if viewer != state.Dealer && state.TurnUpCard >= 0 && !b.Played[state.TurnUpCard] {
+	if viewer != state.Dealer && state.TurnUpCard >= 0 && int(state.TurnUpCard) < DeckSize && !known[state.TurnUpCard] {
 		b.KnownDealerC = state.TurnUpCard
 		known[state.TurnUpCard] = true
 	}

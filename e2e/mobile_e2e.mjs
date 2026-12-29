@@ -51,6 +51,11 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.pdf': 'application/pdf',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 function startStaticServer(dir) {
@@ -846,7 +851,7 @@ async function runSuite() {
     console.log('\n[Test 8] Bot avatar Easter egg banter (mobile touch & desktop click, EN & KO)...');
     await cdp.setViewport(390, 664, true);
     if (await cdp.eval(`document.getElementById('welcome-modal').classList.contains('open')`)) {
-      await cdp.touchTap('#btn-welcome-play');
+      await cdp.touchTap('#btn-start-quick');
       await cdp.waitFor(`!document.getElementById('welcome-modal').classList.contains('open')`, 'welcome closed for banter');
     }
     for (const seat of [1, 2, 3]) {

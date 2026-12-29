@@ -5,8 +5,6 @@ description: Play Classic 4-Player Partnership Whist in chat using the official 
 
 # Whist Agent Skill
 
-Created: Monday, December 28, 2026, 5:18 PM PST
-
 Play Classic 4-Player Partnership Whist with the user (or autonomously against Go PIMC AI bots) using the `whist-mcp` MCP server.
 
 ## Prerequisites
@@ -39,13 +37,13 @@ go install github.com/wjkoh/whist/cmd/whist-mcp@latest
 
 ## Tool Reference
 
-| Tool | Required Args | Purpose |
-| :--- | :--- | :--- |
-| `new_game` | none | Deal Round 1 of a new match (`difficulty`, `game_goal`, `honors`, `tutorial`) |
-| `get_state` | none | Fetch current public table state and legal moves |
-| `play_card` | `card` | Play one legal card and auto-advance bot turns |
-| `next_round` | none | Deal the next round, rotating dealer and keeping Set/Match scores |
-| `ask_coach` | none | Ask the Go PIMC Coach for the strongest legal play |
+| Tool | Required Args | Optional Args | Purpose |
+| :--- | :--- | :--- | :--- |
+| `new_game` | none | `difficulty`, `ai_level`, `game_goal` / `set_goal`, `honors`, `tutorial`, `seed`, `game_id` | Deal Round 1 of a new match |
+| `get_state` | none | `game_id`, `game_token` | Fetch current public table state and legal moves |
+| `play_card` | `card` | `game_id`, `game_token` | Play one legal card and auto-advance bot turns |
+| `next_round` | none | `game_id`, `game_token` | Deal the next round after a round ends, rotating dealer and keeping Set/Match scores |
+| `ask_coach` | none | `game_id`, `game_token` | Ask the Go PIMC Coach for the strongest legal play |
 
 ## Fair-Play Guardrails
 
