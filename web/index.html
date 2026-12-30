@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Whist | Classic 4-Player Partnership Card Game</title>
-  <meta name="description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with real-world zig-zag tabletop trick stacks, a 2-minute tutorial, visual guide, and English/Korean support." />
+  <meta name="description" content="Play Classic 4-Player Partnership Whist solo in your browser against non-cheating Go WebAssembly PIMC AI bots, with zig-zag tabletop trick stacks, visual guide, printable offline kit, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
   <link rel="canonical" href="https://whist.wjkoh.com/" />
   <link rel="alternate" hreflang="en" href="https://whist.wjkoh.com/" />
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Whist" />
   <meta property="og:title" content="Whist — Classic 4-Player Partnership Card Game" />
-  <meta property="og:description" content="Play Classic 4-Player Partnership Whist in your browser against Go WebAssembly PIMC AI bots, with zig-zag trick stacks, interactive tutorial, printable offline kit, and EN/KO support." />
+  <meta property="og:description" content="Play Classic 4-Player Partnership Whist solo in your browser against non-cheating Go WebAssembly PIMC AI bots, with zig-zag trick stacks, visual guide, printable offline kit, and EN/KO support." />
   <meta property="og:url" content="https://whist.wjkoh.com/" />
   <meta property="og:image" content="https://whist.wjkoh.com/assets/og-image.png" />
   <meta property="og:image:width" content="1200" />
@@ -29,7 +29,7 @@
   <link rel="icon" href="./favicon.ico" sizes="32x32" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./site.webmanifest" />
-  <link rel="stylesheet" href="./css/style.css?v=20261229e" />
+  <link rel="stylesheet" href="./css/style.css?v=20261229f" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -51,7 +51,7 @@
     <!-- Left Arcade Command & Scoreboard Rail -->
     <aside class="hud-rail">
       <div class="hud-brand-row">
-        <button type="button" id="btn-brand" class="brand-btn" title="Home">
+        <div id="btn-brand" class="brand-btn">
           <span class="brand-mark">
             <svg class="px-svg" viewBox="0 0 11 11" width="22" height="22" shape-rendering="crispEdges" aria-hidden="true">
               <rect x="2" y="0" width="2" height="1" fill="currentColor"/><rect x="7" y="0" width="2" height="1" fill="currentColor"/><rect x="1" y="1" width="4" height="1" fill="currentColor"/><rect x="6" y="1" width="4" height="1" fill="currentColor"/><rect x="0" y="2" width="11" height="4" fill="currentColor"/><rect x="1" y="6" width="9" height="1" fill="currentColor"/><rect x="2" y="7" width="7" height="1" fill="currentColor"/><rect x="3" y="8" width="5" height="1" fill="currentColor"/><rect x="4" y="9" width="3" height="1" fill="currentColor"/><rect x="5" y="10" width="1" height="1" fill="currentColor"/>
@@ -61,7 +61,7 @@
             <strong>WHIST</strong>
             <small id="hud-round-meta">Round 1 · Trick 1/13</small>
           </span>
-        </button>
+        </div>
       </div>
 
       <!-- Trump & Turn-Up Card Plaque -->
@@ -159,12 +159,6 @@
 
     <!-- Main Right Playfield -->
     <div class="playfield-col">
-      <div id="tutorial-banner" class="tutorial-banner hidden" role="status" aria-live="polite">
-        <span class="tut-pill" id="tut-pill">TUTORIAL</span>
-        <p id="tut-message"></p>
-        <button type="button" id="btn-tut-exit" class="btn btn-sm btn-ghost">Exit Tutorial</button>
-      </div>
-
       <main class="table-stage" id="table-stage">
         <!-- Compact Visual Mobile/Tablet Team Bar (Directly above opponent seats) -->
         <div class="mobile-team-strip" id="mobile-team-strip" role="button" tabindex="0" aria-expanded="false" aria-label="Team scoreboard">
@@ -247,66 +241,6 @@
           <div id="player-hand" class="player-hand" role="group" aria-label="Your Hand"></div>
         </div>
       </footer>
-    </div>
-  </div>
-
-  <!-- Welcome Modal -->
-  <div id="welcome-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="w-title">
-    <div class="modal-card modal-welcome">
-      <div class="welcome-top">
-        <span class="welcome-eyebrow" id="w-eyebrow">CLASSIC 4-PLAYER PARTNERSHIP WHIST</span>
-        <div class="welcome-lang-switch">
-          <button type="button" class="pill-toggle active" data-set-lang="en">English</button>
-          <button type="button" class="pill-toggle" data-set-lang="ko">한국어</button>
-        </div>
-      </div>
-      <div class="welcome-hero">
-        <div class="welcome-art-fan" id="welcome-art-fan">
-          <img class="fan-back px-img" src="./assets/card-back-px.png" alt="" />
-          <div class="fan-front-slot" id="welcome-front-card"></div>
-        </div>
-        <div class="welcome-copy">
-          <h2 id="w-title">Whist</h2>
-          <p id="w-lead">Partner with Mina across the table, read the turned-up trump, and win 2 Sets (5 pts each) against Go WebAssembly AI.</p>
-        </div>
-      </div>
-
-      <div class="welcome-cards">
-        <button type="button" id="btn-start-tutorial" class="mode-card mode-featured">
-          <span class="mode-ico" aria-hidden="true">
-            <svg class="px-svg" viewBox="0 0 16 14" width="26" height="22" shape-rendering="crispEdges">
-              <rect x="7" y="1" width="2" height="1" fill="#ffbe0b"/><rect x="5" y="2" width="6" height="1" fill="#ffbe0b"/><rect x="3" y="3" width="10" height="1" fill="#ffd166"/><rect x="1" y="4" width="14" height="2" fill="#ffbe0b"/><rect x="3" y="6" width="10" height="1" fill="#cc7a00"/><rect x="4" y="7" width="8" height="3" fill="#2c3345"/><rect x="5" y="10" width="6" height="1" fill="#2c3345"/><rect x="13" y="6" width="1" height="5" fill="#ffd166"/><rect x="12" y="11" width="3" height="2" fill="#fe5f55"/>
-            </svg>
-          </span>
-          <strong id="w-c1-title">2-Min Tutorial</strong>
-          <span id="w-c1-desc">Learn trump control, ruffing, and 7+ trick scoring in one round.</span>
-        </button>
-        <button type="button" id="btn-start-quick" class="mode-card mode-primary">
-          <span class="mode-ico" aria-hidden="true">
-            <svg class="px-svg" viewBox="0 0 11 11" width="22" height="22" shape-rendering="crispEdges">
-              <rect x="2" y="0" width="2" height="1" fill="#46e5d5"/><rect x="7" y="0" width="2" height="1" fill="#46e5d5"/><rect x="1" y="1" width="4" height="1" fill="#46e5d5"/><rect x="6" y="1" width="4" height="1" fill="#46e5d5"/><rect x="0" y="2" width="11" height="4" fill="#2ec4b6"/><rect x="1" y="6" width="9" height="1" fill="#2ec4b6"/><rect x="2" y="7" width="7" height="1" fill="#188c82"/><rect x="3" y="8" width="5" height="1" fill="#188c82"/><rect x="4" y="9" width="3" height="1" fill="#188c82"/><rect x="5" y="10" width="1" height="1" fill="#188c82"/>
-            </svg>
-          </span>
-          <strong id="w-c2-title">Play Now</strong>
-          <span id="w-c2-desc">Play classic 2 vs. 2 Whist with live rule hints and an AI Coach.</span>
-        </button>
-        <button type="button" id="btn-start-guide" class="mode-card mode-guide">
-          <span class="mode-ico" aria-hidden="true">
-            <svg class="px-svg" viewBox="0 0 16 14" width="26" height="22" shape-rendering="crispEdges">
-              <rect x="1" y="2" width="6" height="10" fill="#f7f3e8"/><rect x="9" y="2" width="6" height="10" fill="#f7f3e8"/><rect x="7" y="3" width="2" height="10" fill="#a8b5d0"/><rect x="0" y="3" width="1" height="10" fill="#7c73ff"/><rect x="15" y="3" width="1" height="10" fill="#7c73ff"/><rect x="1" y="12" width="14" height="1" fill="#7c73ff"/><rect x="2" y="4" width="4" height="1" fill="#5b6680"/><rect x="2" y="6" width="4" height="1" fill="#5b6680"/><rect x="2" y="8" width="3" height="1" fill="#5b6680"/><rect x="10" y="4" width="4" height="1" fill="#5b6680"/><rect x="10" y="6" width="4" height="1" fill="#5b6680"/><rect x="10" y="8" width="3" height="1" fill="#fe5f55"/>
-            </svg>
-          </span>
-          <strong id="w-c3-title">Visual Guide</strong>
-          <span id="w-c3-desc">Card ranks, set and match scoring, tactics, and EN/KO glossary.</span>
-        </button>
-      </div>
-      <div class="welcome-colophon">
-        <a href="https://wjkoh.com" target="_blank" rel="noopener noreferrer" id="w-author-link">Built by Woojong Koh</a>
-        <span class="meta-sep">·</span>
-        <a href="https://github.com/wjkoh/whist" target="_blank" rel="noopener noreferrer" id="w-oss-link">GitHub</a>
-        <span class="meta-sep">·</span>
-        <span class="meta-rev" id="w-rev-meta">rev-local · 2026-12-27</span>
-      </div>
     </div>
   </div>
 
@@ -430,7 +364,6 @@
           </div>
         </div>
         <div class="settings-footer settings-footer-flow">
-          <button type="button" id="btn-settings-tutorial" class="btn btn-gold">Tutorial</button>
           <button type="button" id="btn-settings-reset" class="btn btn-ghost">Reset Match</button>
         </div>
         <div class="settings-meta">
@@ -445,6 +378,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261229e"></script>
+  <script type="module" src="./js/app.js?v=20261229f"></script>
 </body>
 </html>

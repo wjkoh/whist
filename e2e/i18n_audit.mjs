@@ -54,7 +54,7 @@ const referenced = new Set();
 for (const m of sourceFiles.matchAll(/\bt\(\s*[^,]+,\s*['"]([a-zA-Z0-9_]+)['"]/g)) {
   referenced.add(m[1]);
 }
-for (const m of sourceFiles.matchAll(/['"](coach_[a-zA-Z0-9_]+|tier[A-Z][a-zA-Z0-9_]*|tutStep[A-Za-z0-9_]+|reason_[a-zA-Z0-9_]+)['"]/g)) {
+for (const m of sourceFiles.matchAll(/['"](coach_[a-zA-Z0-9_]+|tier[A-Z][a-zA-Z0-9_]*|reason_[a-zA-Z0-9_]+)['"]/g)) {
   referenced.add(m[1]);
 }
 for (const m of sourceFiles.matchAll(/Reasons\[[^\]]+\]\s*=\s*"([a-zA-Z0-9_]+)"/g)) {
@@ -62,7 +62,7 @@ for (const m of sourceFiles.matchAll(/Reasons\[[^\]]+\]\s*=\s*"([a-zA-Z0-9_]+)"/
 }
 // Dynamic prefix templates in app.js (e.g. `reason_${code}`)
 for (const k of enKeys) {
-  if (k.startsWith('reason_') || k.startsWith('coach_') || k.startsWith('tier') || k.startsWith('tutStep')) {
+  if (k.startsWith('reason_') || k.startsWith('coach_') || k.startsWith('tier')) {
     if (sourceFiles.includes(k) || sourceFiles.includes(k.replace(/^reason_/, ''))) {
       referenced.add(k);
     }

@@ -8,9 +8,9 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js?v=20261229e';
-import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261229e';
-import { t } from '../i18n.js?v=20261229e';
+} from './cards-svg.js?v=20261229f';
+import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261229f';
+import { t } from '../i18n.js?v=20261229f';
 
 const GUIDE_TABS = {
   en: [
@@ -28,13 +28,12 @@ const GUIDE_TABS = {
 };
 
 export class GuideController {
-  constructor(modalEl, bodyEl, tabsEl, { getLang, getFourColor, onStartTutorial, onClose, onTabChange }) {
+  constructor(modalEl, bodyEl, tabsEl, { getLang, getFourColor, onClose, onTabChange }) {
     this.modalEl = modalEl;
     this.bodyEl = bodyEl;
     this.tabsEl = tabsEl;
     this.getLang = getLang;
     this.getFourColor = getFourColor;
-    this.onStartTutorial = onStartTutorial;
     this.onClose = onClose;
     this.onTabChange = onTabChange;
     this.activeTab = 'basics';
@@ -208,10 +207,6 @@ export class GuideController {
           </div>
         </div>
         <div class="guide-card-strip" id="guide-trump-strip"></div>
-        <div class="guide-cta-bar">
-          <span>한 판 직접 해보면 규칙과 템포가 바로 익혀집니다.</span>
-          <button type="button" class="btn btn-gold" id="guide-launch-tut">2분 튜토리얼 시작</button>
-        </div>
       `
       : `
         <h3>What Is Classic Whist?</h3>
@@ -248,10 +243,6 @@ export class GuideController {
           </div>
         </div>
         <div class="guide-card-strip" id="guide-trump-strip"></div>
-        <div class="guide-cta-bar">
-          <span>Fastest way to learn: play our curated 2-minute tutorial round.</span>
-          <button type="button" class="btn btn-gold" id="guide-launch-tut">Start 2-Min Tutorial</button>
-        </div>
       `;
 
     this.bodyEl.appendChild(wrap);
@@ -280,11 +271,6 @@ export class GuideController {
       col.appendChild(cap);
       strip.appendChild(col);
     }
-
-    wrap.querySelector('#guide-launch-tut')?.addEventListener('click', () => {
-      this.close();
-      this.onStartTutorial();
-    });
   }
 
   renderScoring(lang) {

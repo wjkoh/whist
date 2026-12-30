@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261229e';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261229f';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -18,7 +18,6 @@ export const SEAT_DIRS = {
 
 export const STRINGS = {
   en: {
-    titleBrand: 'Home',
     titleLang: 'Switch language',
     titleBgm: 'Toggle music',
     titleSound: 'Toggle sound',
@@ -28,7 +27,6 @@ export const STRINGS = {
     btnGuide: 'Guide',
     btnTracker: 'Cards',
     btnCoach: 'Hint',
-    btnQuickPlay: 'Play a Match',
     btnClose: 'Close',
     btnBack: '← Back',
     btnPrintPdf: 'Print PDF',
@@ -37,18 +35,6 @@ export const STRINGS = {
     settingOfflinePdfSub: '2-page printable US Letter PDF (rules, example & 4-match scorecard)',
     btnPrintShort: 'Print',
     btnPdfShort: 'PDF',
-
-    // Welcome modal
-    welcomeEyebrow: 'CLASSIC 4-PLAYER PARTNERSHIP WHIST',
-    welcomeTitle: 'Whist',
-    welcomeLead:
-      'Partner with Mina across the table, read the turned-up trump, and win 2 Sets of 5 points against adaptive AI.',
-    welcomeCard1Title: '2-Min Tutorial',
-    welcomeCard1Desc: 'Learn trump control, ruffing, and 7+ trick scoring in one round.',
-    welcomeCard2Title: 'Play Now',
-    welcomeCard2Desc: 'Play classic 2 vs. 2 Whist with live rule hints and an AI Coach.',
-    welcomeCard3Title: 'Visual Guide',
-    welcomeCard3Desc: 'Browse card ranks, set and match scoring, tactics, and glossary.',
 
     diffAdaptive: 'Adaptive',
     diffCasual: 'Casual',
@@ -173,7 +159,6 @@ export const STRINGS = {
     speedRelaxed: 'Relaxed',
     speedNormal: 'Normal',
     speedBrisk: 'Brisk',
-    btnReplayTutorial: 'Tutorial',
     btnResetScores: 'Reset Match',
     footerAuthor: 'Built by Woojong Koh',
     footerOpenSource: 'GitHub',
@@ -207,18 +192,9 @@ export const STRINGS = {
     coach_follow_low: 'Play {card}: Follow low; opponents control this trick.',
     coach_discard: 'Discard {card}: Drop a low off-suit card.',
     coach_general: 'Play {card}: Best expected tricks.',
-
-    // Interactive Tutorial Steps
-    tutBadge: 'TUTORIAL',
-    tutExit: 'Exit Tutorial',
-    tutStep1: 'Step 1: Taehyun turned up ♥6, setting Hearts as trump. You hold 5 Hearts and ♠K, Q, J. Lead ♥A or ♠K.',
-    tutStep2: 'Step 2: Draw enemy Hearts, shed your singleton ♦7, then ruff Diamond leads with low Hearts.',
-    tutStep3: 'Step 3: Watch the zig-zag trick stacks in front of each seat. Every trick past 6 fills 1/5 of your Set ring.',
-    tutStepComplete: 'Tutorial complete. Ready for a full 2-Set Match of Classic Whist?',
   },
 
   ko: {
-    titleBrand: '홈으로',
     titleLang: '언어 전환',
     titleBgm: '배경음악 켜기/끄기',
     titleSound: '효과음 켜기/끄기',
@@ -228,7 +204,6 @@ export const STRINGS = {
     btnGuide: '가이드',
     btnTracker: '카드 기록',
     btnCoach: '힌트',
-    btnQuickPlay: '바로 시작',
     btnClose: '닫기',
     btnBack: '← 돌아가기',
     btnPrintPdf: '오프라인 PDF',
@@ -237,18 +212,6 @@ export const STRINGS = {
     settingOfflinePdfSub: '실제 카드용 2페이지 인쇄 키트 (규칙, 예시, 4매치 점수판)',
     btnPrintShort: '인쇄',
     btnPdfShort: 'PDF',
-
-    // Welcome modal
-    welcomeEyebrow: '정통 4인 파트너십 휘스트',
-    welcomeTitle: '휘스트',
-    welcomeLead:
-      '미나와 한 팀으로 공개 트럼프를 읽고, 7트릭 이상 따내 2세트 선취 매치 승리에 도전하세요.',
-    welcomeCard1Title: '2분 튜토리얼',
-    welcomeCard1Desc: '트럼프 운영과 제압, 7트릭+ 득점까지 한 라운드로 익힙니다.',
-    welcomeCard2Title: '바로 시작',
-    welcomeCard2Desc: '정통 2 대 2 휘스트를 실시간 규칙 안내와 AI 코치로 즐깁니다.',
-    welcomeCard3Title: '규칙 가이드',
-    welcomeCard3Desc: '카드 서열, 세트·매치 점수, 기본 전략과 영한 용어 사전을 확인합니다.',
 
     diffAdaptive: '자동 적응',
     diffCasual: '입문',
@@ -373,7 +336,6 @@ export const STRINGS = {
     speedRelaxed: '느리게',
     speedNormal: '보통',
     speedBrisk: '빠르게',
-    btnReplayTutorial: '튜토리얼',
     btnResetScores: '매치 초기화',
     footerAuthor: '제작: Woojong Koh',
     footerOpenSource: 'GitHub',
@@ -407,14 +369,6 @@ export const STRINGS = {
     coach_follow_low: '{card} 내기: 이길 수 없어 낮은 카드를 냅니다.',
     coach_discard: '{card} 버리기: 쓸모없는 낮은 카드를 버립니다.',
     coach_general: '{card} 추천: 기대 트릭이 가장 높습니다.',
-
-    // Interactive Tutorial Steps
-    tutBadge: '튜토리얼',
-    tutExit: '튜토리얼 종료',
-    tutStep1: '1단계: 태현이 ♥6을 공개해 하트가 트럼프입니다. ♥A나 ♠K로 선공해 보세요.',
-    tutStep2: '2단계: 상대 하트를 먼저 빼고, 다이아몬드가 비었을 때 낮은 하트로 제압해 보세요.',
-    tutStep3: '3단계: 각 자리 앞 지그재그 카드 묶음을 보세요. 팀 합계 6트릭을 넘기는 매 트릭마다 세트 링이 1칸씩 채워집니다.',
-    tutStepComplete: '튜토리얼 완료. 이제 정통 휘스트 2세트 선취 매치에 도전해 보세요.',
   },
 };
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Whist (휘스트) — Mobile Touch & Responsive Layout E2E Test Suite
 // Exercises real CDP touch events (Input.dispatchTouchEvent) across mobile viewports:
-//   1. Zero-overflow Welcome modal across 5 mobile sizes (EN & KO)
-//   2. Settings modal sticky footer & zero-scroll touch tap on Reset Match
-//   3. Touch taps on New Hand, Replay Tutorial, Brand Welcome Re-open, Guide, Tracker, BGM
+//   1. Instant tabletop zero-overflow across 5 mobile sizes (EN & KO)
+//   2. Settings Reset Match & on-demand Hint tap-to-reveal
+//   3. Touch taps on Guide, Tracker, BGM
 //   4. Zero-overlap bounding-box audit during a full 4-card active trick (seats vs cards vs coach vs hand)
 //   5. Mid-hand mobile reload persistence
 //   6. Desktop 1440x900 compass layout preservation check
@@ -427,10 +427,10 @@ async function runSuite() {
     await cdp.setViewport(390, 664, true);
     await cdp.send('Page.navigate', { url: targetUrl });
     await cdp.waitFor(`window.__whistApp && document.getElementById('loading-overlay')?.classList.contains('fade-out')`, 'WASM boot');
-    await cdp.waitFor(`document.getElementById('welcome-modal').classList.contains('open')`, 'welcome modal');
+    await cdp.waitFor(`window.__whistApp.state?.phase === 'playing' && window.__whistApp.state?.currentPlayer === 0`, 'instant tabletop dealt');
 
-    // 1. Welcome modal zero-overflow check across 5 mobile sizes (EN & KO)
-    console.log('\n[Test 1] Welcome modal zero-overflow across 5 mobile viewports (EN & KO)...');
+    // 1. Instant tabletop zero-overflow check across 5 mobile sizes (EN & KO)
+    console.log('\n[Test 1] Instant tabletop zero-overflow across 5 mobile viewports (EN & KO)...');
     const viewports = [
       [360, 600],
       [375, 667],
@@ -441,40 +441,25 @@ async function runSuite() {
     for (const [w, h] of viewports) {
       await cdp.setViewport(w, h, true);
       for (const lang of ['en', 'ko']) {
-        await cdp.touchTap(`#welcome-modal .pill-toggle[data-set-lang="${lang}"]`);
+        await cdp.eval(`window.__whistApp.setLanguage('${lang}')`);
         await sleep(60);
-        const fit = await cdp.eval(`(() => {
-          const card = document.querySelector('#welcome-modal .modal-welcome');
-          const cards = [...document.querySelectorAll('#welcome-modal .mode-card')];
-          const allInView = cards.every(el => {
-            const r = el.getBoundingClientRect();
-            return r.top >= 0 && r.bottom <= window.innerHeight + 1 && r.left >= 0 && r.right <= window.innerWidth + 1;
-          });
-          return {
-            sh: card.scrollHeight, ch: card.clientHeight,
-            sw: card.scrollWidth, cw: card.clientWidth,
-            allInView,
-          };
-        })()`);
-        assert(fit.sh <= fit.ch + 2, `Welcome vertical overflow at ${w}x${h} (${lang}): scrollHeight=${fit.sh} > clientHeight=${fit.ch}`);
-        assert(fit.sw <= fit.cw + 2, `Welcome horizontal overflow at ${w}x${h} (${lang}): scrollWidth=${fit.sw} > clientWidth=${fit.cw}`);
-        assert(fit.allInView, `Welcome mode cards clipped at ${w}x${h} (${lang})`);
-        if (w === 390 && h === 664 && lang === 'en') {
-          await cdp.shot('whist-mobile-welcome-664');
-        }
+        const fit = await cdp.eval(`({
+          sw: document.documentElement.scrollWidth,
+          cw: window.innerWidth,
+          noWelcome: !document.getElementById('welcome-modal'),
+          handCards: document.querySelectorAll('#player-hand .playing-card').length,
+        })`);
+        assert(fit.noWelcome, 'Welcome modal must be removed');
+        assert(fit.sw <= fit.cw + 2, `Horizontal overflow at ${w}x${h} (${lang}): scrollWidth=${fit.sw} > innerWidth=${fit.cw}`);
+        assert(fit.handCards === 13, `Expected 13 cards in hand at ${w}x${h} (${lang}), got ${fit.handCards}`);
       }
     }
     await cdp.setViewport(390, 664, true);
-    await cdp.touchTap('#welcome-modal .pill-toggle[data-set-lang="en"]');
-    console.log('  ✓ All 10 Welcome viewport×language checks fit with zero overflow');
+    await cdp.eval(`window.__whistApp.setLanguage('en')`);
+    console.log('  ✓ All 10 instant-tabletop viewport×language checks fit with zero overflow');
 
-    // 2. Real touch tap to start playing + Settings sticky footer & Reset Match test
-    console.log('\n[Test 2] Real touch tap: Play -> Settings -> Reset Match (zero scroll)...');
-    await cdp.touchTap('#btn-start-quick');
-    await cdp.waitFor(`!document.getElementById('welcome-modal').classList.contains('open')`, 'welcome closed');
-    await cdp.waitFor(`window.__whistApp.state?.phase === 'playing'`, 'hand dealt');
-
-    // Wait for Seat 0 turn, set non-default score/round/AI state to prove Reset Match genuinely resets everything
+    // 2. Settings Reset Match & on-demand Hint test
+    console.log('\n[Test 2] Real touch tap: Settings -> Reset Match & Hint chip...');
     await cdp.waitFor(`window.__whistApp.state?.currentPlayer === 0 && !window.__whistApp.botBusy`, 'seat 0 turn');
     await cdp.eval(`(() => {
       const app = window.__whistApp;
@@ -492,9 +477,9 @@ async function runSuite() {
     await sleep(120);
     await cdp.shot('whist-mobile-settings-664');
 
-    // Verify BOTH natural bottom footer action buttons are visible and tappable after scrolling
+    // Verify bottom Reset Match action button is visible and tappable after scrolling
     const footerCheck = await cdp.eval(`(() => {
-      return ['#btn-settings-tutorial', '#btn-settings-reset'].map(sel => {
+      return ['#btn-settings-reset'].map(sel => {
         const el = document.querySelector(sel);
         const r = el.getBoundingClientRect();
         const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
@@ -541,22 +526,8 @@ async function runSuite() {
     await cdp.waitFor(`document.getElementById('coach-popover').classList.contains('hidden')`, 'Hint chip dismissed coach on second tap');
     console.log(`  ✓ Reset Match worked ("${postReset.bannerText}") & tap-to-reveal Hint chip verified`);
 
-    // 3. Touch tests for Replay Tutorial, Brand Welcome Re-open, Guide, Tracker, BGM
-    console.log('\n[Test 3] Real touch taps: Replay Tutorial, Brand Welcome, Guide, Tracker, BGM...');
-    await cdp.touchTap('#btn-settings');
-    await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'settings open 2');
-    await cdp.eval(`(() => { const m = document.getElementById('settings-modal'); m.scrollTop = m.scrollHeight; })()`);
-    await sleep(80);
-    await cdp.touchTap('#btn-settings-tutorial');
-    await cdp.waitFor(`!document.getElementById('tutorial-banner').classList.contains('hidden')`, 'tutorial active');
-    await cdp.touchTap('#btn-tut-exit');
-    await cdp.waitFor(`document.getElementById('tutorial-banner').classList.contains('hidden')`, 'tutorial exited');
-
-    // Brand button re-opens Welcome screen
-    await cdp.touchTap('#btn-brand');
-    await cdp.waitFor(`document.getElementById('welcome-modal').classList.contains('open')`, 'welcome reopened via brand tap');
-    await cdp.touchTap('#btn-start-quick');
-    await cdp.waitFor(`!document.getElementById('welcome-modal').classList.contains('open')`, 'resumed play');
+    // 3. Touch tests for Guide, Tracker, BGM
+    console.log('\n[Test 3] Real touch taps: Guide, Tracker, BGM...');
 
     // Guide single-page continuous TOC + offline PDF links + URL view/tab sync + browser Back button
     await cdp.touchTap('#btn-guide');
@@ -601,7 +572,7 @@ async function runSuite() {
     await cdp.touchTap('#btn-bgm');
     const bgmAfter = await cdp.eval(`window.__whistApp.prefs.bgmOn`);
     assert(bgmAfter === !bgmBefore, 'BGM toggle failed on touch tap');
-    console.log('  ✓ New Hand, Replay Tutorial, Brand Welcome, Guide, Tracker, and BGM all work via touch');
+    console.log('  ✓ Guide, Tracker, and BGM all work via touch');
 
     // 4. Active 4-card trick zero-overlap layout audit!
     console.log('\n[Test 4] Active 4-card trick layout audit (zero overlap between played cards, seats, coach, hand)...');
@@ -796,11 +767,9 @@ async function runSuite() {
     await cdp.waitFor(`window.__whistApp && document.getElementById('loading-overlay')?.classList.contains('fade-out')`, 'reload boot');
     await sleep(300);
     const afterReload = await cdp.eval(`({
-      welcomeOpen: document.getElementById('welcome-modal').classList.contains('open'),
       trick: window.__whistApp.state?.trickNumber,
       handLen: window.__whistApp.state?.hands?.[0]?.length,
     })`);
-    assert(!afterReload.welcomeOpen, 'Welcome modal should stay closed on mid-hand mobile reload');
     assert(afterReload.handLen === beforeReload.handLen, `Hand length mismatch after reload: ${afterReload.handLen} vs ${beforeReload.handLen}`);
     await assertNoGameplayOverlap(cdp, 'Whist post-reload 390x664');
     console.log(`  ✓ Mid-hand mobile reload preserved Trick ${afterReload.trick} (${afterReload.handLen} cards in hand)`);
@@ -871,10 +840,6 @@ async function runSuite() {
     // 8. Bot Avatar Easter Egg Banter (Mobile Touch + Desktop Click + EN/KO + Multi-Tap Escalation)
     console.log('\n[Test 8] Bot avatar Easter egg banter (mobile touch & desktop click, EN & KO)...');
     await cdp.setViewport(390, 664, true);
-    if (await cdp.eval(`document.getElementById('welcome-modal').classList.contains('open')`)) {
-      await cdp.touchTap('#btn-start-quick');
-      await cdp.waitFor(`!document.getElementById('welcome-modal').classList.contains('open')`, 'welcome closed for banter');
-    }
     for (const seat of [1, 2, 3]) {
       await cdp.touchTap(`#seat-${seat} .seat-avatar-wrap`);
       await sleep(240);

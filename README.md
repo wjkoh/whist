@@ -89,7 +89,7 @@ Add `--trust-proxy` only behind a trusted reverse proxy that sets `X-Forwarded-F
 
 | Path | Role |
 | :--- | :--- |
-| `engine/` | Pure Go rules, legality analysis, belief tracker, PIMC AI, coach, and tutorial |
+| `engine/` | Pure Go rules, legality analysis, belief tracker, PIMC AI, and coach |
 | `cmd/whist-wasm/` | WebAssembly RPC bridge compiled to `web/whist.wasm` |
 | `cmd/whist-mcp/` | Dual-mode `stdio` and Streamable HTTP MCP + OpenAPI 3.1 server |
 | `cmd/whist-sim/` | Multi-core self-play simulator and benchmark CLI |

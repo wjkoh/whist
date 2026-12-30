@@ -1,8 +1,8 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261229e';
-import { sound } from './audio/sound.js?v=20261229e';
-import { bgm } from './audio/bgm.js?v=20261229e';
+import { TableGL } from './webgl/table-gl.js?v=20261229f';
+import { sound } from './audio/sound.js?v=20261229f';
+import { bgm } from './audio/bgm.js?v=20261229f';
 import {
   SUIT_HEARTS,
   SUIT_SYMBOLS,
@@ -13,11 +13,11 @@ import {
   suitPixelSvg,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261229e';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229e';
-import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229e';
-import { pickWhistBanter } from './ui/banter.js?v=20261229e';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229e';
+} from './ui/cards-svg.js?v=20261229f';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229f';
+import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229f';
+import { pickWhistBanter } from './ui/banter.js?v=20261229f';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229f';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -42,7 +42,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261229e');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261229f');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -111,7 +111,6 @@ class WhistApp {
 
     this.state = null;
     this.legal = { legalCards: [], reasons: {} };
-    this.tutorialMode = false;
     this.botBusy = false;
     this.actionBusy = false;
     this.trickFreeze = null;
@@ -143,25 +142,18 @@ class WhistApp {
       {
         getLang: () => this.prefs.lang,
         getFourColor: () => this.prefs.fourColor,
-        onStartTutorial: () => {
-          this.syncViewToUrl(null, null, { push: false });
-          this.startTutorial();
-        },
         onTabChange: (tab) => {
           if (this.guide.isOpen()) {
             this.syncViewToUrl('guide', tab, { push: false });
           }
         },
         onClose: () => {
-          if (!document.getElementById('welcome-modal').classList.contains('open')) {
-            this.advanceBotsIfNeeded();
-            this.maybeAutoCoach();
-          }
+          this.advanceBotsIfNeeded();
+          this.maybeAutoCoach();
         },
       }
     );
 
-    this.renderWelcomeCardArt();
     this.bindUI();
     this.syncLangToUrl(this.prefs.lang);
     this.applyPrefsToUI();
@@ -242,10 +234,7 @@ class WhistApp {
 
   isAnyDialogOpen() {
     if (this.isAnyPageViewOpen()) return true;
-    return (
-      document.getElementById('welcome-modal').classList.contains('open') ||
-      document.getElementById('result-modal').classList.contains('open')
-    );
+    return document.getElementById('result-modal').classList.contains('open');
   }
 
   syncAppInert() {
@@ -314,7 +303,7 @@ class WhistApp {
         this.syncViewToUrl(null, null, { push: false });
       }
     }
-    if (hadSettings && !document.getElementById('welcome-modal').classList.contains('open')) {
+    if (hadSettings) {
       this.advanceBotsIfNeeded();
       this.maybeAutoCoach();
     }
@@ -343,7 +332,6 @@ class WhistApp {
       bgmOn: true,
       soundOn: true,
       speed: 'normal',
-      hasVisited: false,
       roundNumber: 1,
       dealer: 3, // So Seat 0 leads Hand 1 by default!
       match: {
@@ -399,7 +387,6 @@ class WhistApp {
         bgmOn: typeof s.bgmOn === 'boolean' ? s.bgmOn : defaults.bgmOn,
         soundOn: typeof s.soundOn === 'boolean' ? s.soundOn : defaults.soundOn,
         speed,
-        hasVisited: Boolean(s.hasVisited),
         roundNumber: asInt(s.roundNumber, defaults.roundNumber, 1, 99999),
         dealer: asInt(s.dealer, defaults.dealer, 0, 3),
         match: {
@@ -455,7 +442,6 @@ class WhistApp {
         JSON.stringify({
           v: 1,
           state: this.state,
-          tutorialMode: !!this.tutorialMode,
           roundCommitted: !!this.roundCommitted,
           lastAiAdaptation: this.lastAiAdaptation,
           lastRubberSummary: this.lastRubberSummary || null,
@@ -513,39 +499,16 @@ class WhistApp {
     return this.freezeDisplayState || this.state;
   }
 
-  renderWelcomeCardArt() {
-    const slot = document.getElementById('welcome-front-card');
-    if (!slot) return;
-    slot.innerHTML = '';
-    slot.appendChild(
-      createCardElement(SUIT_HEARTS * 13 + 12, {
-        trump: SUIT_HEARTS,
-        showBadges: false,
-        fourColor: this.prefs.fourColor,
-        lang: this.prefs.lang,
-        size: 'hand',
-      })
-    );
-  }
-
   async boot() {
     try {
       await this.engine.waitReady();
       document.getElementById('loading-overlay').classList.add('fade-out');
-
-      if (!this.prefs.hasVisited) {
-        this.openModal('welcome-modal');
-        await this.startNewRound({ silent: true, pauseBots: true });
-        this.applyUrlView({ fromHistory: true });
-        return;
-      }
 
       // Restore exact in-progress hand (or round-end summary) after page reload / close & reopen
       const saved = this.loadSession();
       if (saved) {
         try {
           const resp = await this.engine.call({ op: 'analyzeHuman', state: saved.state });
-          this.tutorialMode = !!saved.tutorialMode;
           this.lastAiAdaptation = saved.lastAiAdaptation || null;
           this.lastRubberSummary = saved.lastRubberSummary || null;
           this.roundCommitted = saved.state.phase === 'round_end' ? saved.roundCommitted !== false : false;
@@ -604,7 +567,6 @@ class WhistApp {
       window.addEventListener(ev, unlockAudio, { capture: true, passive: true });
     }
 
-    document.getElementById('btn-brand').addEventListener('click', () => this.openModal('welcome-modal'));
     document.getElementById('btn-guide').addEventListener('click', () => this.openPageView('guide', 'basics'));
     document.getElementById('btn-guide-close').addEventListener('click', () => this.closePageView());
     document.getElementById('btn-tracker').addEventListener('click', () => this.toggleTracker());
@@ -638,9 +600,6 @@ class WhistApp {
     document.getElementById('btn-settings-close').addEventListener('click', () => this.closePageView());
     window.addEventListener('popstate', () => this.applyUrlView({ fromHistory: true }));
 
-    document.querySelectorAll('[data-set-lang]').forEach((b) => {
-      b.addEventListener('click', () => this.setLanguage(b.dataset.setLang));
-    });
     document.querySelectorAll('#settings-diff-seg button').forEach((b) => {
       b.addEventListener('click', () => {
         this.prefs.difficulty = b.dataset.diff;
@@ -648,39 +607,6 @@ class WhistApp {
         this.applyPrefsToUI();
         if (this.state) this.renderHud();
       });
-    });
-
-    document.getElementById('btn-start-tutorial').addEventListener('click', () => {
-      this.prefs.hasVisited = true;
-      this.savePrefs();
-      this.closeModal('welcome-modal');
-      this.startTutorial();
-    });
-    document.getElementById('btn-start-quick').addEventListener('click', () => {
-      this.prefs.hasVisited = true;
-      this.savePrefs();
-      this.closeModal('welcome-modal');
-      const wasTutorial = this.tutorialMode;
-      this.tutorialMode = false;
-      this.updateTutorialBanner();
-      if (wasTutorial || !this.state || this.state.phase === 'round_end') {
-        this.startNewRound();
-      } else {
-        this.advanceBotsIfNeeded();
-        this.maybeAutoCoach();
-      }
-    });
-    document.getElementById('btn-start-guide').addEventListener('click', () => {
-      this.prefs.hasVisited = true;
-      this.savePrefs();
-      this.closeModal('welcome-modal');
-      this.openPageView('guide', 'basics');
-    });
-
-    document.getElementById('btn-tut-exit').addEventListener('click', () => {
-      this.tutorialMode = false;
-      this.updateTutorialBanner();
-      this.startNewRound();
     });
 
     // Settings
@@ -713,7 +639,6 @@ class WhistApp {
     document.getElementById('chk-four-color').addEventListener('change', (e) => {
       this.prefs.fourColor = e.target.checked;
       this.savePrefs();
-      this.renderWelcomeCardArt();
       this.render();
     });
     document.getElementById('chk-badges').addEventListener('change', (e) => {
@@ -796,10 +721,6 @@ class WhistApp {
       this.savePrefs();
       this.applyPrefsToUI();
     });
-    document.getElementById('btn-settings-tutorial').addEventListener('click', () => {
-      this.closePageView({ replaceOnly: true });
-      this.startTutorial();
-    });
     document.getElementById('btn-settings-reset').addEventListener('click', async () => {
       this.prefs.roundNumber = 1;
       this.prefs.dealer = 3;
@@ -814,8 +735,6 @@ class WhistApp {
       this.savePrefs();
       this.closePageView({ replaceOnly: true });
       this.closeModal('result-modal');
-      this.closeModal('welcome-modal');
-      this.tutorialMode = false;
       this.applyPrefsToUI();
       await this.startNewRound({ silent: true });
       sound.cardDeal();
@@ -850,7 +769,6 @@ class WhistApp {
           this.closePageView();
           return;
         }
-        if (this.prefs.hasVisited) this.closeModal('welcome-modal');
         const tracker = document.getElementById('tracker-drawer');
         if (tracker && !tracker.classList.contains('hidden')) {
           tracker.classList.add('hidden');
@@ -910,7 +828,6 @@ class WhistApp {
     bgm.setEnabled(!!this.prefs.bgmOn);
     this.tableGL.setCrt(!!this.prefs.crtOn);
 
-    document.getElementById('btn-brand').title = t(L, 'titleBrand');
     document.getElementById('lbl-coach').textContent = t(L, 'btnCoach');
     document.getElementById('lbl-tracker').textContent = t(L, 'btnTracker');
     document.getElementById('lbl-guide').textContent = t(L, 'btnGuide');
@@ -936,20 +853,6 @@ class WhistApp {
     const settingsBtn = document.getElementById('btn-settings');
     settingsBtn.title = t(L, 'titleSettings');
     settingsBtn.setAttribute('aria-label', t(L, 'titleSettings'));
-
-    document.getElementById('w-eyebrow').textContent = t(L, 'welcomeEyebrow');
-    document.getElementById('w-title').textContent = t(L, 'welcomeTitle');
-    document.getElementById('w-lead').textContent = t(L, 'welcomeLead');
-    document.getElementById('w-c1-title').textContent = t(L, 'welcomeCard1Title');
-    document.getElementById('w-c1-desc').textContent = t(L, 'welcomeCard1Desc');
-    document.getElementById('w-c2-title').textContent = t(L, 'welcomeCard2Title');
-    document.getElementById('w-c2-desc').textContent = t(L, 'welcomeCard2Desc');
-    document.getElementById('w-c3-title').textContent = t(L, 'welcomeCard3Title');
-    document.getElementById('w-c3-desc').textContent = t(L, 'welcomeCard3Desc');
-
-    document.querySelectorAll('[data-set-lang]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.setLang === L);
-    });
 
     const diffNames = {
       adaptive: t(L, 'diffAdaptive'),
@@ -1001,14 +904,9 @@ class WhistApp {
       sPdfDl.setAttribute('download', pdfFile);
     }
     document.getElementById('s-music-credit').textContent = t(L, 'musicCredit');
-    document.getElementById('btn-settings-tutorial').textContent = t(L, 'btnReplayTutorial');
     document.getElementById('btn-settings-reset').textContent = t(L, 'btnResetScores');
     document.getElementById('s-author-link').textContent = t(L, 'footerAuthor');
     document.getElementById('s-oss-link').textContent = t(L, 'footerOpenSource');
-    const wAuthor = document.getElementById('w-author-link');
-    if (wAuthor) wAuthor.textContent = t(L, 'footerAuthor');
-    const wOss = document.getElementById('w-oss-link');
-    if (wOss) wOss.textContent = t(L, 'footerOpenSource');
 
     const speedNames = { relaxed: t(L, 'speedRelaxed'), normal: t(L, 'speedNormal'), brisk: t(L, 'speedBrisk') };
     document.querySelectorAll('#settings-speed-seg button').forEach((b) => {
@@ -1055,8 +953,6 @@ class WhistApp {
     document.getElementById('chk-bgm').checked = !!this.prefs.bgmOn;
     document.getElementById('chk-sound').checked = this.prefs.soundOn;
     document.getElementById('guide-modal-title').textContent = t(L, 'guideModalTitle');
-    document.getElementById('tut-pill').textContent = t(L, 'tutBadge');
-    document.getElementById('btn-tut-exit').textContent = t(L, 'tutExit');
     const backLbl = t(L, 'btnBack');
     for (const id of ['btn-guide-close', 'btn-settings-close']) {
       const el = document.getElementById(id);
@@ -1293,9 +1189,8 @@ class WhistApp {
 
   maybeAutoCoach() {
     this.syncCoachButtonState();
-    if (!this.prefs.autoCoach && !this.tutorialMode) return;
+    if (!this.prefs.autoCoach) return;
     if (!this.isCoachTurnReady()) return;
-    if (document.getElementById('welcome-modal').classList.contains('open')) return;
     const key = this.getCoachTurnKey();
     if (!key || this.coachTurnKey === key || this.coachDismissedTurnKey === key || this.coachPending) return;
     this.coachRevealed = true;
@@ -1353,39 +1248,6 @@ class WhistApp {
     if (!pauseBots) {
       this.advanceBotsIfNeeded();
     }
-  }
-
-  async startTutorial() {
-    const tok = ++this.runToken;
-    this.coachRequestId++;
-    this.coachPending = false;
-    this.tutorialMode = true;
-    this.botBusy = false;
-    this.actionBusy = false;
-    this.trickFreeze = null;
-    this.freezeDisplayState = null;
-    this.clearBanner();
-    this.clearSeatBanters();
-    this.hideCoach();
-    this.closeModal('result-modal');
-    const slots = document.getElementById('trick-slots');
-    if (slots) slots.className = 'trick-slots';
-
-    this.roundCommitted = false;
-    let resp;
-    try {
-      resp = await this.engine.call({ op: 'newTutorial' });
-    } catch (err) {
-      if (tok === this.runToken) {
-        this.showBanner(t(this.prefs.lang, 'bannerEngineError', { msg: err.message }), 'crimson', 3200);
-      }
-      return;
-    }
-    if (tok !== this.runToken) return;
-    this.ingestResponse(resp);
-    this.tableGL.setMood('playing');
-    sound.cardDeal();
-    this.render();
   }
 
   isTwoTapActive() {
@@ -1663,7 +1525,7 @@ class WhistApp {
       if (
         reqId !== this.coachRequestId ||
         tok !== this.runToken ||
-        !(this.coachRevealed || this.prefs.autoCoach || this.tutorialMode) ||
+        !(this.coachRevealed || this.prefs.autoCoach) ||
         this.getCoachTurnKey() !== key
       ) return;
       const dec = resp.decision;
@@ -1730,7 +1592,7 @@ class WhistApp {
     this.roundCommitted = true;
     this.lastAiAdaptation = null;
     this.lastRubberSummary = null;
-    if (!this.tutorialMode) {
+    {
       const rs = { ...this.freshRubberStats(), ...(this.prefs.rubberStats || {}) };
       rs.handsPlayed++;
       if (res.winningTeam === 0) rs.handsWon++;
@@ -1968,11 +1830,7 @@ class WhistApp {
             : res.winningTeam === 0
               ? t(L, 'resultUsWon')
               : t(L, 'resultThemWon');
-      const nextBtnLabel = this.tutorialMode
-        ? t(L, 'btnQuickPlay')
-        : res.gameWonBy >= 0
-          ? t(L, 'btnNextSet')
-          : t(L, 'btnNextRound');
+      const nextBtnLabel = res.gameWonBy >= 0 ? t(L, 'btnNextSet') : t(L, 'btnNextRound');
 
       card.innerHTML = `
         <div class="result-hero ${heroWon ? 'won' : 'lost'}">
@@ -2035,8 +1893,6 @@ class WhistApp {
     }
 
     card.querySelector('#btn-next-round').addEventListener('click', () => {
-      this.tutorialMode = false;
-      this.updateTutorialBanner();
       this.startNewRound();
     });
     card.querySelector('#btn-res-guide').addEventListener('click', () => {
@@ -2105,7 +1961,6 @@ class WhistApp {
   render() {
     if (!this.state) return;
     this.renderHud();
-    this.updateTutorialBanner();
     this.renderSeats();
     this.renderTrickArena();
     this.renderPlayerHand();
@@ -2343,22 +2198,6 @@ class WhistApp {
         segsEl.innerHTML = Array.from({ length: 10 }, (_, idx) => `<span class="ai-seg ${idx < lit ? 'is-on' : ''}"></span>`).join('');
       }
     }
-  }
-
-  updateTutorialBanner() {
-    const el = document.getElementById('tutorial-banner');
-    const s = this.getDisplayState();
-    if (!this.tutorialMode || !s) {
-      el.classList.add('hidden');
-      return;
-    }
-    el.classList.remove('hidden');
-    const L = this.prefs.lang;
-    let key = 'tutStep3';
-    if (s.phase === 'round_end') key = 'tutStepComplete';
-    else if (s.trickNumber <= 2) key = 'tutStep1';
-    else if (s.trickNumber <= 6) key = 'tutStep2';
-    document.getElementById('tut-message').textContent = t(L, key);
   }
 
   buildSeatDotsHtml(count, isUs) {

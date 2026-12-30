@@ -263,11 +263,13 @@ async function playCompleteHandAsHuman(cdp, { midShotName = null } = {}) {
         }
       }
 
-      // Verify AI Coach auto-shows in Tutorial on Tricks 1 & 5, dismisses per-turn on Trick 8, and on-demand tap-to-reveal works cleanly in normal play
+      // Verify on-demand Hint starts hidden with zero spoilers on Trick 1, reveals on click, and auto-hides on Trick 2
       let playedViaCoach = false;
-      const isTut = await cdp.eval(`window.__whistApp.tutorialMode === true`);
-      if (isTut && (snap.trick === 1 || snap.trick === 5)) {
-        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'auto coach popover in tutorial');
+      if (snap.trick === 1) {
+        const cleanDefault = await cdp.eval(`document.getElementById('coach-popover').classList.contains('hidden') && window.__whistApp.prefs.autoCoach === false`);
+        assert(cleanDefault, 'Normal play must start with zero-spoiler hidden coach');
+        await cdp.click('#btn-coach');
+        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'on-demand Hint chip revealed coach');
         const body = await cdp.eval(`document.getElementById('coach-body').textContent`);
         assert(body && !body.includes('{'), `Bad coach text: ${body}`);
         stats.coachUsed++;
@@ -277,23 +279,7 @@ async function playCompleteHandAsHuman(cdp, { midShotName = null } = {}) {
           el.click();
           return true;
         })()`);
-      } else if (isTut && snap.trick === 8) {
-        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'tutorial coach on before dismiss');
-        await cdp.click('#btn-coach');
-        await cdp.waitFor(`document.getElementById('coach-popover').classList.contains('hidden')`, 'tutorial coach dismissed for trick 8');
-      } else if (!isTut && snap.trick === 1) {
-        const cleanDefault = await cdp.eval(`document.getElementById('coach-popover').classList.contains('hidden') && window.__whistApp.prefs.autoCoach === false`);
-        assert(cleanDefault, 'Normal play must start with zero-spoiler hidden coach');
-        await cdp.click('#btn-coach');
-        await cdp.waitFor(`!document.getElementById('coach-popover').classList.contains('hidden')`, 'on-demand Hint chip revealed coach');
-        stats.coachUsed++;
-        playedViaCoach = await cdp.eval(`(() => {
-          const el = document.querySelector('#player-hand .playing-card.card-coach:not(.card-illegal)');
-          if (!el) return false;
-          el.click();
-          return true;
-        })()`);
-      } else if (!isTut && snap.trick === 2) {
+      } else if (snap.trick === 2) {
         await sleep(160);
         const autoReset = await cdp.eval(`document.getElementById('coach-popover').classList.contains('hidden')`);
         assert(autoReset, 'On-demand Hint must auto-hide on the next trick');
@@ -379,19 +365,18 @@ async function runSuite() {
 
     await cdp.send('Page.navigate', { url: targetUrl });
     await cdp.waitFor(`document.getElementById('loading-overlay')?.classList.contains('fade-out')`, 'Go WASM boot');
-    await cdp.waitFor(`document.getElementById('welcome-modal')?.classList.contains('open')`, 'Welcome modal');
-    await cdp.shot('whist-01-welcome');
-    console.log('✓ [1/4] Booted Go WebAssembly Worker & loaded English Welcome modal');
+    await cdp.waitFor(`window.__whistApp?.state?.trickNumber === 1 && window.__whistApp?.state?.currentPlayer === 0`, 'Instant tabletop Round 1 start');
+    assert(await cdp.eval(`!document.getElementById('welcome-modal')`), 'Welcome modal must not exist');
+    await cdp.shot('whist-01-tabletop');
+    console.log('✓ [1/7] Booted Go WebAssembly Worker straight onto live Round 1 tabletop');
 
-    // Start Tutorial, set Brisk pace, play all 13 tricks
-    await cdp.click('#btn-start-tutorial');
-    await cdp.waitFor(`window.__whistApp?.state?.trickNumber === 1 && window.__whistApp?.state?.currentPlayer === 0`, 'Tutorial start');
+    // Set Brisk pace and play a full 13-trick first hand
     await cdp.click('#btn-settings');
     await cdp.click('#settings-speed-seg button[data-speed="brisk"]');
     await cdp.click('#btn-settings-close');
 
-    const tut = await playCompleteHandAsHuman(cdp, { midShotName: 'whist-02-midhand-zigzag-1440' });
-    assert(tut.stats.zigZagVerified, 'Zig-zag trick books must render mid-hand');
+    const hand1 = await playCompleteHandAsHuman(cdp, { midShotName: 'whist-02-midhand-zigzag-1440' });
+    assert(hand1.stats.zigZagVerified, 'Zig-zag trick books must render mid-hand');
     const bookCheck = await cdp.eval(`(() => ({
       vCount: document.querySelectorAll('.trick-book.book-v').length,
       hCount: document.querySelectorAll('.trick-book.book-h').length,
@@ -401,7 +386,7 @@ async function runSuite() {
     assert(bookCheck.vCount > 0 && bookCheck.hCount > 0, `Expected alternating 90-deg books, got ${JSON.stringify(bookCheck)}`);
     await cdp.shot('whist-03-result-summary');
     console.log(
-      `✓ [2/4] Completed 13-trick Guided Tutorial (Us ${tut.result.us} vs Them ${tut.result.them}, Coach ${tut.stats.coachUsed}×, 90° books V:${bookCheck.vCount}/H:${bookCheck.hCount} gap:${bookCheck.gapCount})`
+      `✓ [2/7] Completed 13-trick Round 1 (Us ${hand1.result.us} vs Them ${hand1.result.them}, Hint ${hand1.stats.coachUsed}×, 90° books V:${bookCheck.vCount}/H:${bookCheck.hCount} gap:${bookCheck.gapCount})`
     );
 
     // Play a real randomized 13-trick round with Adaptive AI, Honors + 4-color enabled.
@@ -569,7 +554,7 @@ async function runSuite() {
 
     // Corrupt localStorage keys and verify clean self-healing boot
     await cdp.eval(`(() => {
-      localStorage.setItem('whist_prefs_v1', '{"lang":"xx","difficulty":"broken","dealer":99,"match":null,"hasVisited":true}');
+      localStorage.setItem('whist_prefs_v1', '{"lang":"xx","difficulty":"broken","dealer":99,"match":null}');
       localStorage.setItem('whist_session_v1', '{"v":1,"state":{"hands":[[999],[],[],[]]}}');
     })()`);
     await cdp.send('Page.reload', { ignoreCache: true });
