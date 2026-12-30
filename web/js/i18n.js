@@ -1,5 +1,5 @@
 // Whist — English (default) & Korean (한국어) Localization Dictionary
-import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261229d';
+import { SUIT_SYMBOLS, formatCardText } from './ui/cards-svg.js?v=20261229e';
 
 export const SUIT_NAMES = {
   en: ['Spades', 'Diamonds', 'Hearts', 'Clubs'],
@@ -49,7 +49,6 @@ export const STRINGS = {
     welcomeCard2Desc: 'Play classic 2 vs. 2 Whist with live rule hints and an AI Coach.',
     welcomeCard3Title: 'Visual Guide',
     welcomeCard3Desc: 'Browse card ranks, set and match scoring, tactics, and glossary.',
-    welcomeDifficulty: 'Bot Strength',
 
     diffAdaptive: 'Adaptive',
     diffCasual: 'Casual',
@@ -250,7 +249,6 @@ export const STRINGS = {
     welcomeCard2Desc: '정통 2 대 2 휘스트를 실시간 규칙 안내와 AI 코치로 즐깁니다.',
     welcomeCard3Title: '규칙 가이드',
     welcomeCard3Desc: '카드 서열, 세트·매치 점수, 기본 전략과 영한 용어 사전을 확인합니다.',
-    welcomeDifficulty: 'AI 난이도',
 
     diffAdaptive: '자동 적응',
     diffCasual: '입문',

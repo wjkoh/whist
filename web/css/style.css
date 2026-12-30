@@ -2144,8 +2144,7 @@ button,
 .welcome-art-fan .fan-front-slot .card-size-hand { width: 124px; height: 174px; margin: 0; animation: none; cursor: default; }
 
 .welcome-copy h2 { margin: 0 0 12px; font-size: 46px; color: var(--amber-bright); text-shadow: 4px 4px 0 var(--ink-outline); }
-.welcome-copy p { margin: 0 0 18px; font-family: var(--font-prose); font-size: 16.5px; line-height: 1.56; color: #d8e1ef; }
-.welcome-diff-row { display: flex; align-items: center; gap: 14px; font-size: 14px; color: var(--ink-muted); }
+.welcome-copy p { margin: 0; font-family: var(--font-prose); font-size: 16.5px; line-height: 1.56; color: #d8e1ef; }
 
 .welcome-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .mode-card { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 18px; border: 3px solid var(--ink-outline); background: var(--well); box-shadow: inset 2px 2px 0 #384359, 0 5px 0 var(--ink-outline); color: var(--ink); font-family: var(--font-px); text-align: left; cursor: pointer; }
@@ -2713,9 +2712,7 @@ button,
   .welcome-art-fan .fan-front-slot { right: 4px; top: 2px; transform: rotate(7deg) scale(0.44); transform-origin: top right; }
   .welcome-copy { width: 100%; min-width: 0; }
   .welcome-copy h2 { font-size: 26px; margin-bottom: 4px; text-shadow: 2px 2px 0 var(--ink-outline); }
-  .welcome-copy p { font-size: 12px; line-height: 1.38; margin-bottom: 8px; }
-  .welcome-diff-row { flex-direction: column; justify-content: center; gap: 4px; width: 100%; font-size: 11.5px; }
-  .welcome-diff-row .segmented,
+  .welcome-copy p { font-size: 12px; line-height: 1.38; margin-bottom: 4px; }
   .setting-row .segmented { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
   .segmented button { padding: 6px 5px; font-size: 11px; white-space: nowrap; text-align: center; }
   .welcome-cards { gap: 6px; }
@@ -2776,7 +2773,6 @@ button,
   .welcome-art-fan, .welcome-copy p { display: none; }
   .welcome-hero { margin-bottom: 8px; }
   .welcome-copy h2 { font-size: 24px; margin-bottom: 4px; text-shadow: 2px 2px 0 var(--ink-outline); }
-  .welcome-diff-row { font-size: 12px; gap: 8px; }
   .segmented button { padding: 4px 10px; font-size: 12px; }
   .welcome-cards { grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .mode-card { padding: 10px 11px; gap: 5px; }
