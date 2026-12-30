@@ -124,7 +124,7 @@ func NewRound(dealer, roundNumber int, match MatchScore, rng *rand.Rand, customD
 		roundNumber = 1
 	}
 	if rng == nil {
-		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+		rng = NewCryptoRNG()
 	}
 	d := ((dealer % NumPlayers) + NumPlayers) % NumPlayers
 

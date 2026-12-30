@@ -98,7 +98,7 @@ func newRequestRNG(seed uint64) *rand.Rand {
 	if seed != 0 {
 		return rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 	}
-	return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+	return engine.NewCryptoRNG()
 }
 
 func randomGameID() string {

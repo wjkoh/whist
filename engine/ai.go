@@ -73,7 +73,7 @@ type PlayDecision struct {
 // 2nd-hand low, 3rd-hand high, 4th-hand cheapest win, and ruffing voids without over-ruffing partner.
 func SelectTacticalCard(state *State, player int, belief *BeliefState, rng *rand.Rand, noise float64) Card {
 	if rng == nil {
-		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+		rng = NewCryptoRNG()
 	}
 	leg := AnalyzeHandLegality(state, player)
 	moves := leg.LegalCards
@@ -660,7 +660,7 @@ func ChoosePlayCard(state *State, player int, diff Difficulty, rng *rand.Rand) P
 // Monte Carlo rollout depth from Parlor (12 worlds) through Grandmaster (115 worlds).
 func ChoosePlayCardWithLevel(state *State, player int, diff Difficulty, aiLevel int, rng *rand.Rand) PlayDecision {
 	if rng == nil {
-		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+		rng = NewCryptoRNG()
 	}
 	leg := AnalyzeHandLegality(state, player)
 	if len(leg.LegalCards) == 0 {

@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math/rand/v2"
 	"sort"
@@ -102,10 +103,21 @@ func NewDeck() []Card {
 	return deck
 }
 
-// ShuffleDeck returns a freshly shuffled 52-card deck using rng.
+// NewCryptoRNG returns a 256-bit ChaCha8 *rand.Rand seeded from Go's runtime CSPRNG
+// (crypto.getRandomValues in WebAssembly via math/rand/v2's global ChaCha8 source) so
+// 52-card shuffles span the full 52! (~2^225.6) space unpredictably with zero WASM bloat.
+func NewCryptoRNG() *rand.Rand {
+	var seed [32]byte
+	for i := 0; i < 32; i += 8 {
+		binary.LittleEndian.PutUint64(seed[i:i+8], rand.Uint64())
+	}
+	return rand.New(rand.NewChaCha8(seed))
+}
+
+// ShuffleDeck returns a freshly shuffled 52-card deck using unbiased Fisher-Yates.
 func ShuffleDeck(rng *rand.Rand) []Card {
 	if rng == nil {
-		rng = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+		rng = NewCryptoRNG()
 	}
 	deck := NewDeck()
 	for i := len(deck) - 1; i > 0; i-- {

@@ -32,7 +32,7 @@ type apiResponse struct {
 	Legal    *engine.LegalAnalysis `json:"legal,omitempty"`
 }
 
-var globalRNG = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
+var globalRNG = engine.NewCryptoRNG()
 
 func handleCall(_ js.Value, args []js.Value) (out any) {
 	defer func() {

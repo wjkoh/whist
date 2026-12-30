@@ -238,3 +238,49 @@ func TestZeroInformationLeakAcrossAllSeats(t *testing.T) {
 		t.Fatalf("seat %d decision leaked hidden cards: %+v vs %+v", viewer, dec1, dec2)
 	}
 }
+
+func TestCryptoRNGAndShuffleUniformity(t *testing.T) {
+	r1 := NewCryptoRNG()
+	r2 := NewCryptoRNG()
+	d1 := ShuffleDeck(r1)
+	d2 := ShuffleDeck(r2)
+
+	same := true
+	for i := 0; i < DeckSize; i++ {
+		if d1[i] != d2[i] {
+			same = false
+			break
+		}
+	}
+	if same {
+		t.Fatal("two independent NewCryptoRNG() shuffles produced identical 52-card decks")
+	}
+
+	// Verify exact permutation integrity and rough seat distribution across 400 deals
+	const deals = 400
+	var seatCounts [DeckSize][NumPlayers]int
+	rng := NewCryptoRNG()
+	for n := 0; n < deals; n++ {
+		deck := ShuffleDeck(rng)
+		if len(deck) != DeckSize {
+			t.Fatalf("deal %d returned %d cards", n, len(deck))
+		}
+		var seen [DeckSize]bool
+		for i, c := range deck {
+			if c < 0 || int(c) >= DeckSize || seen[c] {
+				t.Fatalf("deal %d invalid/duplicate card %d", n, c)
+			}
+			seen[c] = true
+			seatCounts[c][i/HandSize]++
+		}
+	}
+	// Expected count per (card, seat) = 100, std dev = sqrt(400 * 0.25 * 0.75) = 8.66; 6-sigma band [48, 152]
+	for c := 0; c < DeckSize; c++ {
+		for p := 0; p < NumPlayers; p++ {
+			cnt := seatCounts[c][p]
+			if cnt < 48 || cnt > 152 {
+				t.Fatalf("card %d seat %d count %d outside 6-sigma uniformity band [48, 152]", c, p, cnt)
+			}
+		}
+	}
+}
