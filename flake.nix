@@ -39,18 +39,18 @@
     packages = forEachSupportedSystem ({pkgs, ...}: {
       default = pkgs.buildGoModule {
         pname = "whist-sim";
-        version = "1.0.0";
+        version = "1.0.1";
         src = ./.;
         vendorHash = null;
         env = {
           CGO_ENABLED = "0";
         };
         subPackages = ["cmd/whist-sim"];
-        ldflags = ["-s" "-w" "-X main.version=1.0.0"];
+        ldflags = ["-s" "-w" "-X main.version=1.0.1"];
       };
       whist-mcp = pkgs.buildGoModule {
         pname = "whist-mcp";
-        version = "1.0.0";
+        version = "1.0.1";
         src = ./.;
         vendorHash = null;
         env = {

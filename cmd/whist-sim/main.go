@@ -13,7 +13,7 @@ import (
 	"github.com/wjkoh/whist/engine"
 )
 
-var version = "1.0.0"
+var version = "1.0.1"
 
 type simConfig struct {
 	Games         int

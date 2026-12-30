@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const serverVersion = "1.0.0"
+const serverVersion = "1.0.1"
 
 func main() {
 	httpAddr := flag.String("http", "", "Run Streamable HTTP MCP + OpenAPI REST server on addr (e.g. :8080); default is stdio MCP")
