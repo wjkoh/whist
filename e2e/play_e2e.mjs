@@ -532,14 +532,77 @@ async function runSuite() {
       handsPlayed: window.__whistApp.lastRubberSummary?.handsPlayed || 0,
     })`);
     assert(rubAfter.hasHero && rubAfter.handsPlayed === 5, `Match Victory stats lost on reload: ${JSON.stringify(rubAfter)}`);
+
+    // Verify Guide-over-Result-Modal inertness and focus restoration on close
+    await cdp.click('#btn-res-guide');
+    await cdp.waitFor(`document.getElementById('guide-modal')?.classList.contains('open')`, 'Guide over Result modal');
+    const guideOverResult = await cdp.eval(`({
+      resultInert: document.getElementById('result-modal')?.inert === true,
+      appInert: document.getElementById('app')?.inert === true,
+    })`);
+    assert(guideOverResult.resultInert && guideOverResult.appInert, `Background result-modal must be inert while Guide is open: ${JSON.stringify(guideOverResult)}`);
+    await cdp.click('#btn-guide-close');
+    await cdp.waitFor(`!document.getElementById('guide-modal')?.classList.contains('open')`, 'Guide closed back to Result');
+    await sleep(100);
+    const focusAfterGuide = await cdp.eval(`({
+      resultInert: document.getElementById('result-modal')?.inert === true,
+      activeInResult: document.getElementById('result-modal')?.contains(document.activeElement) === true,
+    })`);
+    assert(!focusAfterGuide.resultInert && focusAfterGuide.activeInResult, `Focus must return into result-modal after closing Guide: ${JSON.stringify(focusAfterGuide)}`);
+
     await cdp.click('#btn-next-round');
     await cdp.waitFor(`!document.getElementById('result-modal').classList.contains('open')`, 'New match started');
-    console.log('✓ [6/7] Verified Match Victory splash and reload stats persistence');
+    console.log('✓ [6/7] Verified Match Victory splash, reload persistence, and Guide-over-Result focus');
 
-    // [7/7] Deep-linked ?view=guide&tab=tactics Back button safety + corrupted localStorage recovery
+    // [7/7] Deep-linked ?view=guide&tab=tactics (must NOT advance bots behind Guide), Settings lang + Back sync, Escape tracker aria-expanded, Korean #sb-legend font size, and corrupt round_end recovery
+    // 7a. Escape on tracker drawer must reset aria-expanded="false"
+    await cdp.click('#btn-tracker');
+    await cdp.waitFor(`document.getElementById('btn-tracker').getAttribute('aria-expanded') === 'true'`, 'Tracker expanded');
+    await cdp.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await sleep(60);
+    const trackerEsc = await cdp.eval(`({
+      hidden: document.getElementById('tracker-drawer').classList.contains('hidden'),
+      ariaExpanded: document.getElementById('btn-tracker').getAttribute('aria-expanded'),
+    })`);
+    assert(trackerEsc.hidden && trackerEsc.ariaExpanded === 'false', `Escape on tracker left aria-expanded stale: ${JSON.stringify(trackerEsc)}`);
+
+    // 7b. Settings language switch + Back (history.back()) must keep ?lang=ko synced in URL + Korean #sb-legend >= 11px
+    await cdp.click('#btn-settings');
+    await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'Settings open for lang Back sync');
+    await cdp.click('#settings-lang-seg button[data-lang="ko"]');
+    await sleep(80);
+    await cdp.click('#btn-settings-close');
+    await cdp.waitFor(`!document.getElementById('settings-modal').classList.contains('open')`, 'Settings closed via Back');
+    await sleep(120);
+    const afterLangBack = await cdp.eval(`(() => {
+      document.getElementById('btn-sb-legend')?.click();
+      const leg = document.getElementById('sb-legend');
+      return {
+        lang: window.__whistApp.prefs.lang,
+        search: window.location.search,
+        legendPx: leg ? parseFloat(getComputedStyle(leg).fontSize) : 0,
+      };
+    })()`);
+    assert(afterLangBack.lang === 'ko' && afterLangBack.search.includes('lang=ko'), `Settings lang + Back desynced URL: ${JSON.stringify(afterLangBack)}`);
+    assert(afterLangBack.legendPx >= 11, `Korean desktop #sb-legend below 11px Galmuri11 floor: ${afterLangBack.legendPx}px`);
+    await cdp.eval(`window.__whistApp.setLanguage('en')`);
+
+    // 7c. Deep-linked ?view=guide on a bot turn must pause bots until Guide closes
+    await cdp.eval(`(() => {
+      const app = window.__whistApp;
+      const st = structuredClone(app.state);
+      st.currentPlayer = 1; // Bot's turn on restore
+      localStorage.setItem('whist_session_v1', JSON.stringify({ v: 1, state: st, roundCommitted: false, savedAt: Date.now() }));
+    })()`);
     const deepUrl = `${targetUrl}?view=guide&tab=tactics`;
     await cdp.send('Page.navigate', { url: deepUrl });
     await cdp.waitFor(`window.__whistApp && document.getElementById('guide-modal')?.classList.contains('open')`, 'Deep-linked guide open');
+    await sleep(500);
+    const pausedBehindGuide = await cdp.eval(`({
+      trickCards: window.__whistApp.state?.currentTrick?.length || 0,
+      curPlayer: window.__whistApp.state?.currentPlayer,
+    })`);
+    assert(pausedBehindGuide.trickCards === 0 && pausedBehindGuide.curPlayer === 1, `Bots played behind deep-linked Guide: ${JSON.stringify(pausedBehindGuide)}`);
     // Click another TOC tab then click Back: must return to Whist game table, NOT navigate off-site
     await cdp.eval(`document.querySelectorAll('.guide-tab')[3].click()`);
     await sleep(100);
@@ -552,7 +615,27 @@ async function runSuite() {
     })`);
     assert(afterBack.hasApp && !afterBack.guideOpen && !afterBack.href.includes('view=guide'), `Deep-linked Back broke navigation: ${JSON.stringify(afterBack)}`);
 
-    // Corrupt localStorage keys and verify clean self-healing boot
+    // 7d. Corrupt round_end session with null result must NOT soft-lock an empty result-modal
+    await cdp.eval(`(() => {
+      const app = window.__whistApp;
+      const bad = structuredClone(app.state);
+      bad.phase = 'round_end';
+      bad.currentPlayer = -1;
+      bad.result = null;
+      localStorage.setItem('whist_session_v1', JSON.stringify({ v: 1, state: bad, roundCommitted: true, savedAt: Date.now() }));
+    })()`);
+    await cdp.send('Page.reload', { ignoreCache: true });
+    await cdp.waitFor(`window.__whistApp && document.getElementById('loading-overlay')?.classList.contains('fade-out')`, 'Corrupt round_end recovery');
+    await sleep(200);
+    const roundEndHealed = await cdp.eval(`({
+      resultOpen: document.getElementById('result-modal').classList.contains('open'),
+      appInert: document.getElementById('app').inert === true,
+      phase: window.__whistApp.state?.phase,
+      handLen: window.__whistApp.state?.hands?.[0]?.length || 0,
+    })`);
+    assert(!roundEndHealed.resultOpen && !roundEndHealed.appInert && roundEndHealed.phase === 'playing' && roundEndHealed.handLen === 13, `Corrupt round_end soft-locked app: ${JSON.stringify(roundEndHealed)}`);
+
+    // 7e. Corrupt localStorage keys and verify clean self-healing boot
     await cdp.eval(`(() => {
       localStorage.setItem('whist_prefs_v1', '{"lang":"xx","difficulty":"broken","dealer":99,"match":null}');
       localStorage.setItem('whist_session_v1', '{"v":1,"state":{"hands":[[999],[],[],[]]}}');
@@ -566,7 +649,7 @@ async function runSuite() {
       handLen: window.__whistApp.state?.hands?.[0]?.length || 0,
     })`);
     assert(healed.lang === 'en' && healed.diff === 'adaptive' && healed.goal === 5 && healed.handLen === 13, `Corrupt storage did not self-heal: ${JSON.stringify(healed)}`);
-    console.log('✓ [7/7] Verified deep-link Guide Back navigation and corrupted localStorage recovery');
+    console.log('✓ [7/7] Verified Escape aria-expanded, Settings lang+Back sync, deep-link Guide pause, and corrupt session recovery');
 
     assert(cdp.consoleErrors.length === 0, `Console errors:\n${cdp.consoleErrors.join('\n')}`);
     assert(cdp.consoleWarnings.length === 0, `Console warnings:\n${cdp.consoleWarnings.join('\n')}`);

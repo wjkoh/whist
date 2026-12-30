@@ -7,7 +7,7 @@
 //   5. Johannes Brahms — Waltz in A-flat Major, Op. 39 No. 15 (1865)
 //   6. Johann Sebastian Bach — Prelude in C Major, BWV 846 (1722)
 
-import { sound } from './sound.js?v=20261229f';
+import { sound } from './sound.js?v=20261229g';
 
 const NOTE_FREQ = {};
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -351,16 +351,21 @@ class ParlorBgm {
   }
 
   setEnabled(on) {
-    this.enabled = !!on;
+    const next = !!on;
+    const changed = this.enabled !== next;
+    this.enabled = next;
     if (!this.ctx || !this.master) return;
+    if (!changed && (this.enabled ? this.started || document.hidden : !this.started)) return;
     const now = this.ctx.currentTime;
     this.master.gain.cancelScheduledValues(now);
     if (this.enabled && !document.hidden) {
       sound.unlock(true);
       this.master.gain.setTargetAtTime(0.14, now, 0.28);
       this.nextBarTime = Math.max(this.nextBarTime, now + 0.08);
-      if (!this.started) this.startScheduler();
-      else this.tick();
+      if (this.ctx.state === 'running') {
+        if (!this.started) this.startScheduler();
+        else this.tick();
+      }
     } else {
       this.master.gain.setTargetAtTime(0.0001, now, 0.18);
       this.stopScheduler();
@@ -375,24 +380,19 @@ class ParlorBgm {
     const ctx = this.ensureGraph();
     if (!ctx) return;
     sound.unlock(true);
-    if (ctx.state !== 'running') {
-      ctx.resume().then(() => {
-        if (this.enabled && !document.hidden) {
-          this.nextBarTime = Math.max(this.nextBarTime, ctx.currentTime + 0.08);
-          if (!this.started) this.startScheduler();
-          else this.tick();
-        }
-      }).catch(() => {});
-    }
-    if (!this.started) {
-      this.startScheduler();
-    } else {
-      this.tick();
-    }
-    const now = ctx.currentTime;
-    if (!document.hidden) {
+    const activate = () => {
+      if (!this.enabled || document.hidden || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
       this.master.gain.cancelScheduledValues(now);
       this.master.gain.setTargetAtTime(0.14, now, 0.45);
+      this.nextBarTime = Math.max(this.nextBarTime, now + 0.08);
+      if (!this.started) this.startScheduler();
+      else this.tick();
+    };
+    if (ctx.state === 'running') {
+      activate();
+    } else {
+      ctx.resume().then(activate).catch(() => {});
     }
   }
 

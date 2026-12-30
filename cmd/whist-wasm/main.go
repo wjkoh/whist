@@ -58,13 +58,12 @@ func handleCall(_ js.Value, args []js.Value) (out any) {
 		st := engine.NewRound(req.Dealer, req.RoundNum, req.Match, rng, nil)
 		return encodeStateResp(st)
 
-	case "newTutorial":
-		st := engine.NewTutorialRound()
-		return encodeStateResp(st)
-
 	case "applyPlay":
 		if req.State == nil {
 			return encodeResp(apiResponse{OK: false, Error: "state required"})
+		}
+		if err := validateState(req.State); err != nil {
+			return encodeResp(apiResponse{OK: false, Error: err.Error()})
 		}
 		if req.Player < 0 || req.Player >= engine.NumPlayers {
 			return encodeResp(apiResponse{OK: false, Error: "invalid player"})
@@ -126,11 +125,34 @@ func validateState(st *engine.State) error {
 	if st.Phase == engine.PhasePlaying && (st.CurrentPlayer < 0 || st.CurrentPlayer >= engine.NumPlayers) {
 		return fmt.Errorf("invalid current player: %d", st.CurrentPlayer)
 	}
-	if st.Phase == engine.PhaseRoundEnd && st.CurrentPlayer != -1 && (st.CurrentPlayer < 0 || st.CurrentPlayer >= engine.NumPlayers) {
-		return fmt.Errorf("invalid current player: %d", st.CurrentPlayer)
+	if st.Phase == engine.PhaseRoundEnd {
+		if st.CurrentPlayer != -1 && (st.CurrentPlayer < 0 || st.CurrentPlayer >= engine.NumPlayers) {
+			return fmt.Errorf("invalid current player: %d", st.CurrentPlayer)
+		}
+		if st.Result == nil {
+			return fmt.Errorf("missing round result for round_end phase")
+		}
+	}
+	if st.TrickNumber < 1 || st.TrickNumber > engine.HandSize {
+		return fmt.Errorf("invalid trick number: %d", st.TrickNumber)
 	}
 	if st.TrumpSuit < engine.SuitSpades || st.TrumpSuit > engine.SuitClubs {
 		return fmt.Errorf("invalid trump suit: %d", st.TrumpSuit)
+	}
+	maxTrickLen := engine.NumPlayers - 1
+	if st.Phase == engine.PhaseRoundEnd {
+		maxTrickLen = engine.NumPlayers
+	}
+	if len(st.CurrentTrick) > maxTrickLen {
+		return fmt.Errorf("invalid current trick length: %d", len(st.CurrentTrick))
+	}
+	if len(st.CurrentTrick) > 0 && (st.TrickLeadSuit < engine.SuitSpades || st.TrickLeadSuit > engine.SuitClubs) {
+		return fmt.Errorf("invalid trick lead suit: %d", st.TrickLeadSuit)
+	}
+	for _, pl := range st.CurrentTrick {
+		if pl.Player < 0 || pl.Player >= engine.NumPlayers || pl.Card < 0 || int(pl.Card) >= engine.DeckSize {
+			return fmt.Errorf("invalid current trick play: player=%d card=%d", pl.Player, pl.Card)
+		}
 	}
 	for p := 0; p < engine.NumPlayers; p++ {
 		for _, c := range st.Hands[p] {

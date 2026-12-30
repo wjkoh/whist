@@ -474,3 +474,182 @@ func TestRunStdioJSONRPCLoop(t *testing.T) {
 		t.Fatalf("expected -32601 method not found, got %+v", prev)
 	}
 }
+
+func TestHTTPStatelessNoCrossTenantSessionHijack(t *testing.T) {
+	srv := NewServer(deriveTokenKey("http-isolation-secret"))
+	ts := httptest.NewServer(srv.HTTPHandlerWithOptions(HTTPOptions{}))
+	defer ts.Close()
+
+	// Even when an HTTP caller passes explicit game_id="default" or "alice", HTTP mode must stay
+	// strictly stateless and NEVER persist into srv.sessions or allow game_id-only lookups.
+	for _, body := range []string{
+		`{"game_id":"default","difficulty":"casual","seed":11}`,
+		`{"game_id":"alice","difficulty":"casual","seed":12}`,
+	} {
+		resp, err := http.Post(ts.URL+"/v1/games", "application/json", strings.NewReader(body))
+		if err != nil || resp.StatusCode != 200 {
+			t.Fatalf("POST /v1/games failed: %v %v", err, resp)
+		}
+		resp.Body.Close()
+	}
+	if len(srv.sessions) != 0 {
+		t.Fatalf("HTTP mode must never populate in-memory sessions, got %d", len(srv.sessions))
+	}
+
+	// Pre-populate an in-memory session (e.g. if mixed with stdio) and verify HTTP routes still reject game_id-only access
+	if _, err := srv.NewGame(NewGameArgs{GameID: "default", Difficulty: "casual", Seed: 13}); err != nil {
+		t.Fatalf("in-memory NewGame failed: %v", err)
+	}
+	for _, tc := range []struct {
+		path string
+		body string
+	}{
+		{"/v1/games/state", `{"game_id":"default"}`},
+		{"/v1/games/state", `{}`},
+		{"/v1/games/coach", `{"game_id":"default"}`},
+		{"/v1/games/play", `{"game_id":"default","card":"♠A"}`},
+		{"/v1/games/next-round", `{"game_id":"default"}`},
+	} {
+		resp, err := http.Post(ts.URL+tc.path, "application/json", strings.NewReader(tc.body))
+		if err != nil {
+			t.Fatalf("POST %s error: %v", tc.path, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("POST %s with %s expected 400 (game_token required over HTTP), got %d", tc.path, tc.body, resp.StatusCode)
+		}
+	}
+
+	// HTTP /mcp tools/call get_state without game_token must also fail (isError: true)
+	mcpBody := `{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"get_state","arguments":{"game_id":"default"}}}`
+	resp, err := http.Post(ts.URL+"/mcp", "application/json", strings.NewReader(mcpBody))
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("POST /mcp failed: %v %v", err, resp)
+	}
+	var rpc rpcResponse
+	if err := json.NewDecoder(resp.Body).Decode(&rpc); err != nil {
+		t.Fatalf("decode MCP response: %v", err)
+	}
+	resp.Body.Close()
+	resMap, _ := rpc.Result.(map[string]any)
+	if isErr, _ := resMap["isError"].(bool); !isErr {
+		t.Fatalf("HTTP /mcp get_state without game_token must return isError=true, got %+v", rpc.Result)
+	}
+}
+
+func TestMultiHeaderXForwardedForRateLimit(t *testing.T) {
+	req := httptest.NewRequest(http.MethodPost, "/v1/games", nil)
+	req.RemoteAddr = "10.0.0.1:4321"
+	req.Header.Add("X-Forwarded-For", "198.51.100.99") // attacker-forged first header
+	req.Header.Add("X-Forwarded-For", "203.0.113.42")  // proxy-appended second header
+
+	got := clientIP(req, true)
+	if got != "203.0.113.42" {
+		t.Fatalf("multi-header X-Forwarded-For must extract rightmost proxy IP 203.0.113.42, got %q", got)
+	}
+}
+
+func TestParseCardEmojiVariationSelectors(t *testing.T) {
+	cases := []struct {
+		in   string
+		want engine.Card
+	}{
+		{"♠\uFE0FA", engine.MakeCard(engine.SuitSpades, engine.RankA)},
+		{"A♠\uFE0F", engine.MakeCard(engine.SuitSpades, engine.RankA)},
+		{"♥\uFE0F10", engine.MakeCard(engine.SuitHearts, engine.Rank10)},
+		{"♦\uFE0FK", engine.MakeCard(engine.SuitDiamonds, engine.RankK)},
+		{"♣\uFE0E2", engine.MakeCard(engine.SuitClubs, engine.Rank2)},
+	}
+	for _, tc := range cases {
+		got, err := ParseCard(tc.in)
+		if err != nil || got != tc.want {
+			t.Fatalf("ParseCard(%q) = (%v, %v), want (%v, nil)", tc.in, got, err, tc.want)
+		}
+	}
+}
+
+func TestValidateSessionStateStrictBounds(t *testing.T) {
+	base := engine.NewRound(3, 1, engine.MatchScore{GameGoal: 5}, newRequestRNG(42), nil)
+
+	// 1. Out-of-range player in CurrentTrick
+	s1 := base.Clone()
+	s1.CurrentTrick = []engine.TrickPlay{{Player: 9, Card: 0}}
+	s1.TrickLeadSuit = engine.SuitSpades
+	if err := validateSessionState(s1); err == nil {
+		t.Fatal("expected error for out-of-range CurrentTrick player")
+	}
+
+	// 2. Invalid TrickLeadSuit when CurrentTrick is non-empty
+	s2 := base.Clone()
+	s2.CurrentTrick = []engine.TrickPlay{{Player: 0, Card: 0}}
+	s2.TrickLeadSuit = -1
+	if err := validateSessionState(s2); err == nil {
+		t.Fatal("expected error for invalid TrickLeadSuit with non-empty CurrentTrick")
+	}
+
+	// 3. PhaseRoundEnd without Result
+	s3 := base.Clone()
+	s3.Phase = engine.PhaseRoundEnd
+	s3.CurrentPlayer = -1
+	s3.Result = nil
+	if err := validateSessionState(s3); err == nil {
+		t.Fatal("expected error for PhaseRoundEnd with nil Result")
+	}
+}
+
+func TestDecodeTokenRejectsMissingUpdatedAtWithTTL(t *testing.T) {
+	srv := NewServer(deriveTokenKey("ttl-zero-test"))
+	srv.tokenTTL = time.Hour
+
+	st := engine.NewRound(3, 1, engine.MatchScore{GameGoal: 5}, newRequestRNG(1), nil)
+	sess := &Session{ID: "g-1", State: st, Difficulty: engine.DifficultyCasual, UpdatedAt: -1}
+	raw, err := json.Marshal(sess)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	nonce := make([]byte, srv.aead.NonceSize())
+	sealed := srv.aead.Seal(nonce, nonce, raw, tokenAAD)
+	tok := base64.RawURLEncoding.EncodeToString(sealed)
+
+	if _, err := srv.decodeToken(tok); err == nil {
+		t.Fatal("decodeToken must reject UpdatedAt <= 0 when tokenTTL > 0")
+	}
+}
+
+func TestOpenAPIRequestBodyRequiredAndTutorialOptions(t *testing.T) {
+	srv := NewServer(deriveTokenKey("openapi-test"))
+	ts := httptest.NewServer(srv.HTTPHandlerWithOptions(HTTPOptions{PublicURL: "https://mcp.example.com"}))
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/openapi.json")
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("GET /openapi.json failed: %v", err)
+	}
+	var spec map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&spec); err != nil {
+		t.Fatalf("decode openapi: %v", err)
+	}
+	resp.Body.Close()
+
+	paths := spec["paths"].(map[string]any)
+	for _, p := range []string{"/v1/games/state", "/v1/games/play", "/v1/games/next-round", "/v1/games/coach"} {
+		post := paths[p].(map[string]any)["post"].(map[string]any)
+		rb := post["requestBody"].(map[string]any)
+		if req, _ := rb["required"].(bool); !req {
+			t.Fatalf("OpenAPI %s requestBody.required expected true, got %v", p, rb["required"])
+		}
+	}
+
+	// Tutorial: true must honor caller's GameGoal and Honors
+	v, err := srv.NewGame(NewGameArgs{Tutorial: true, GameGoal: 10, Honors: true, Difficulty: "casual"})
+	if err != nil {
+		t.Fatalf("Tutorial NewGame failed: %v", err)
+	}
+	sess, err := srv.decodeToken(v.GameToken)
+	if err != nil {
+		t.Fatalf("decodeToken failed: %v", err)
+	}
+	if sess.State.Match.GameGoal != 10 || !sess.State.Match.HonorsEnabled {
+		t.Fatalf("Tutorial NewGame ignored GameGoal/Honors: got goal=%d honors=%v", sess.State.Match.GameGoal, sess.State.Match.HonorsEnabled)
+	}
+}

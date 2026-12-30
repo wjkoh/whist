@@ -29,7 +29,7 @@
   <link rel="icon" href="./favicon.ico" sizes="32x32" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./site.webmanifest" />
-  <link rel="stylesheet" href="./css/style.css?v=20261229f" />
+  <link rel="stylesheet" href="./css/style.css?v=20261229g" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -97,7 +97,7 @@
             <span id="sb-match-lbl">Match</span>
             <span class="sb-sec-actions">
               <span class="sb-sec-sub" id="sb-match-sub">2 Sets 🏆</span>
-              <button type="button" id="btn-sb-legend" class="sb-info-btn" aria-label="Toggle scoring legend" aria-expanded="false">?</button>
+              <button type="button" id="btn-sb-legend" class="sb-info-btn" aria-label="Toggle scoring legend" aria-controls="sb-legend" aria-expanded="false">?</button>
             </span>
           </div>
           <div class="match-vis-row" id="m-row-us">
@@ -161,7 +161,7 @@
     <div class="playfield-col">
       <main class="table-stage" id="table-stage">
         <!-- Compact Visual Mobile/Tablet Team Bar (Directly above opponent seats) -->
-        <div class="mobile-team-strip" id="mobile-team-strip" role="button" tabindex="0" aria-expanded="false" aria-label="Team scoreboard">
+        <div class="mobile-team-strip" id="mobile-team-strip" role="button" tabindex="0" aria-controls="mts-legend" aria-expanded="false" aria-label="Team scoreboard">
           <div class="mts-meta-row" id="mts-meta-row">
             <span class="mts-trump" id="mts-trump"></span>
             <span class="mts-ai" id="mts-ai"></span>
@@ -378,6 +378,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261229f"></script>
+  <script type="module" src="./js/app.js?v=20261229g"></script>
 </body>
 </html>

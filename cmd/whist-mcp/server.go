@@ -61,11 +61,12 @@ type HTTPOptions struct {
 
 // Server implements both MCP JSON-RPC 2.0 (stdio & Streamable HTTP) and REST/OpenAPI endpoints.
 type Server struct {
-	mu       sync.Mutex
-	sessions map[string]*Session
-	aead     cipher.AEAD
-	tokenTTL time.Duration
-	nowFunc  func() time.Time
+	mu          sync.Mutex
+	sessionOpMu sync.Mutex
+	sessions    map[string]*Session
+	aead        cipher.AEAD
+	tokenTTL    time.Duration
+	nowFunc     func() time.Time
 }
 
 // NewServer constructs a Whist MCP server using a 32-byte AES-256-GCM key for stateless game tokens.
@@ -121,11 +122,34 @@ func validateSessionState(st *engine.State) error {
 	if st.Phase == engine.PhasePlaying && (st.CurrentPlayer < 0 || st.CurrentPlayer >= engine.NumPlayers) {
 		return errors.New("invalid current player in game_token")
 	}
-	if st.Phase == engine.PhaseRoundEnd && st.CurrentPlayer != -1 && (st.CurrentPlayer < 0 || st.CurrentPlayer >= engine.NumPlayers) {
-		return errors.New("invalid current player in game_token")
+	if st.Phase == engine.PhaseRoundEnd {
+		if st.CurrentPlayer != -1 && (st.CurrentPlayer < 0 || st.CurrentPlayer >= engine.NumPlayers) {
+			return errors.New("invalid current player in game_token")
+		}
+		if st.Result == nil {
+			return errors.New("missing round result in game_token")
+		}
+	}
+	if st.TrickNumber < 1 || st.TrickNumber > engine.HandSize {
+		return errors.New("invalid trick number in game_token")
 	}
 	if st.TrumpSuit < engine.SuitSpades || st.TrumpSuit > engine.SuitClubs {
 		return errors.New("invalid trump suit in game_token")
+	}
+	maxTrickLen := engine.NumPlayers - 1
+	if st.Phase == engine.PhaseRoundEnd {
+		maxTrickLen = engine.NumPlayers
+	}
+	if len(st.CurrentTrick) > maxTrickLen {
+		return errors.New("invalid current trick length in game_token")
+	}
+	if len(st.CurrentTrick) > 0 && (st.TrickLeadSuit < engine.SuitSpades || st.TrickLeadSuit > engine.SuitClubs) {
+		return errors.New("invalid trick lead suit in game_token")
+	}
+	for _, pl := range st.CurrentTrick {
+		if pl.Player < 0 || pl.Player >= engine.NumPlayers || pl.Card < 0 || int(pl.Card) >= engine.DeckSize {
+			return errors.New("invalid current trick entry in game_token")
+		}
 	}
 	for p := 0; p < engine.NumPlayers; p++ {
 		for _, c := range st.Hands[p] {
@@ -175,7 +199,10 @@ func (s *Server) decodeToken(tok string) (*Session, error) {
 	if err := validateSessionState(sess.State); err != nil {
 		return nil, err
 	}
-	if s.tokenTTL > 0 && sess.UpdatedAt > 0 {
+	if s.tokenTTL > 0 {
+		if sess.UpdatedAt <= 0 {
+			return nil, errors.New("invalid or expired game_token")
+		}
 		age := s.now().Sub(time.Unix(sess.UpdatedAt, 0))
 		if age > s.tokenTTL || age < -5*time.Minute {
 			return nil, errors.New("invalid or expired game_token")
@@ -186,12 +213,19 @@ func (s *Server) decodeToken(tok string) (*Session, error) {
 
 // loadSession returns a cloned copy safe to mutate without holding s.mu, plus whether it came from a stateless token.
 func (s *Server) loadSession(gameID, token string) (*Session, bool, error) {
+	return s.loadSessionInternal(gameID, token, false)
+}
+
+func (s *Server) loadSessionInternal(gameID, token string, statelessHTTP bool) (*Session, bool, error) {
 	if strings.TrimSpace(token) != "" {
 		sess, err := s.decodeToken(token)
 		if err != nil {
 			return nil, true, err
 		}
 		return sess, true, nil
+	}
+	if statelessHTTP {
+		return nil, true, errors.New("game_token is required over stateless HTTP")
 	}
 	id := strings.TrimSpace(gameID)
 	if id == "" {
@@ -263,8 +297,8 @@ func ParseCard(input string) (engine.Card, error) {
 	if raw == "" {
 		return engine.NoCard, errors.New("empty card string")
 	}
-	// Normalize dashes/underscores to spaces and drop whole-word "OF".
-	clean := strings.NewReplacer("-", " ", "_", " ").Replace(strings.ToUpper(raw))
+	// Normalize dashes/underscores to spaces, strip Unicode variation selectors (emoji suits), and drop whole-word "OF".
+	clean := strings.NewReplacer("-", " ", "_", " ", "\uFE0F", "", "\uFE0E", "").Replace(strings.ToUpper(raw))
 	fields := strings.Fields(clean)
 	filtered := make([]string, 0, len(fields))
 	for _, f := range fields {
@@ -608,12 +642,11 @@ func (s *Server) newGameInternal(args NewGameArgs, statelessHTTP bool) (*PublicV
 	if len(id) > maxGameIDLen {
 		return nil, fmt.Errorf("game_id exceeds maximum length of %d", maxGameIDLen)
 	}
-	persistInMemory := true
+	persistInMemory := !statelessHTTP
 	if id == "" {
 		if statelessHTTP {
-			// Isolate anonymous HTTP callers so they cannot clobber each other's default session.
+			// Isolate HTTP callers so they cannot clobber each other's sessions.
 			id = randomGameID()
-			persistInMemory = false
 		} else {
 			id = defaultGameID
 		}
@@ -643,11 +676,12 @@ func (s *Server) newGameInternal(args NewGameArgs, statelessHTTP bool) (*PublicV
 
 	rng := newRequestRNG(args.Seed)
 
+	match := engine.MatchScore{GameGoal: goal, HonorsEnabled: args.Honors}
 	var st *engine.State
 	if args.Tutorial {
 		st = engine.NewTutorialRound()
+		st.Match = match
 	} else {
-		match := engine.MatchScore{GameGoal: goal, HonorsEnabled: args.Honors}
 		st = engine.NewRound(3, 1, match, rng, nil)
 	}
 
@@ -671,7 +705,11 @@ type SessionRefArgs struct {
 }
 
 func (s *Server) GetState(args SessionRefArgs) (*PublicView, error) {
-	sess, _, err := s.loadSession(args.GameID, args.GameToken)
+	return s.getStateInternal(args, false)
+}
+
+func (s *Server) getStateInternal(args SessionRefArgs, statelessHTTP bool) (*PublicView, error) {
+	sess, _, err := s.loadSessionInternal(args.GameID, args.GameToken, statelessHTTP)
 	if err != nil {
 		return nil, err
 	}
@@ -685,7 +723,16 @@ type PlayCardArgs struct {
 }
 
 func (s *Server) PlayCard(args PlayCardArgs) (*PublicView, error) {
-	sess, fromToken, err := s.loadSession(args.GameID, args.GameToken)
+	return s.playCardInternal(args, false)
+}
+
+func (s *Server) playCardInternal(args PlayCardArgs, statelessHTTP bool) (*PublicView, error) {
+	// Serialize in-memory session mutations to prevent lost-update races across concurrent calls.
+	if !statelessHTTP && strings.TrimSpace(args.GameToken) == "" {
+		s.sessionOpMu.Lock()
+		defer s.sessionOpMu.Unlock()
+	}
+	sess, fromToken, err := s.loadSessionInternal(args.GameID, args.GameToken, statelessHTTP)
 	if err != nil {
 		return nil, err
 	}
@@ -718,13 +765,21 @@ func (s *Server) PlayCard(args PlayCardArgs) (*PublicView, error) {
 	if err := advanceBots(sess, rng, &events); err != nil {
 		return nil, err
 	}
-	// Stateless game_token calls do not overwrite server-side sessions map.
-	s.storeSession(sess, !fromToken)
+	// Stateless game_token / HTTP calls do not overwrite server-side sessions map.
+	s.storeSession(sess, !fromToken && !statelessHTTP)
 	return s.buildPublicView(sess, events)
 }
 
 func (s *Server) NextRound(args SessionRefArgs) (*PublicView, error) {
-	sess, fromToken, err := s.loadSession(args.GameID, args.GameToken)
+	return s.nextRoundInternal(args, false)
+}
+
+func (s *Server) nextRoundInternal(args SessionRefArgs, statelessHTTP bool) (*PublicView, error) {
+	if !statelessHTTP && strings.TrimSpace(args.GameToken) == "" {
+		s.sessionOpMu.Lock()
+		defer s.sessionOpMu.Unlock()
+	}
+	sess, fromToken, err := s.loadSessionInternal(args.GameID, args.GameToken, statelessHTTP)
 	if err != nil {
 		return nil, err
 	}
@@ -740,7 +795,7 @@ func (s *Server) NextRound(args SessionRefArgs) (*PublicView, error) {
 	if err := advanceBots(sess, rng, &events); err != nil {
 		return nil, err
 	}
-	s.storeSession(sess, !fromToken)
+	s.storeSession(sess, !fromToken && !statelessHTTP)
 	return s.buildPublicView(sess, events)
 }
 
@@ -752,7 +807,11 @@ type CoachAdvice struct {
 }
 
 func (s *Server) AskCoach(args SessionRefArgs) (*CoachAdvice, error) {
-	sess, _, err := s.loadSession(args.GameID, args.GameToken)
+	return s.askCoachInternal(args, false)
+}
+
+func (s *Server) askCoachInternal(args SessionRefArgs, statelessHTTP bool) (*CoachAdvice, error) {
+	sess, _, err := s.loadSessionInternal(args.GameID, args.GameToken, statelessHTTP)
 	if err != nil {
 		return nil, err
 	}
@@ -935,7 +994,7 @@ func (s *Server) dispatchTool(name string, rawArgs json.RawMessage, statelessHTT
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
 			return nil, "", errors.New("invalid get_state arguments")
 		}
-		view, err := s.GetState(a)
+		view, err := s.getStateInternal(a, statelessHTTP)
 		if err != nil {
 			return nil, "", err
 		}
@@ -946,7 +1005,7 @@ func (s *Server) dispatchTool(name string, rawArgs json.RawMessage, statelessHTT
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
 			return nil, "", errors.New("invalid play_card arguments")
 		}
-		view, err := s.PlayCard(a)
+		view, err := s.playCardInternal(a, statelessHTTP)
 		if err != nil {
 			return nil, "", err
 		}
@@ -957,7 +1016,7 @@ func (s *Server) dispatchTool(name string, rawArgs json.RawMessage, statelessHTT
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
 			return nil, "", errors.New("invalid next_round arguments")
 		}
-		view, err := s.NextRound(a)
+		view, err := s.nextRoundInternal(a, statelessHTTP)
 		if err != nil {
 			return nil, "", err
 		}
@@ -968,7 +1027,7 @@ func (s *Server) dispatchTool(name string, rawArgs json.RawMessage, statelessHTT
 		if err := json.Unmarshal(rawArgs, &a); err != nil {
 			return nil, "", errors.New("invalid ask_coach arguments")
 		}
-		adv, err := s.AskCoach(a)
+		adv, err := s.askCoachInternal(a, statelessHTTP)
 		if err != nil {
 			return nil, "", err
 		}
@@ -1226,7 +1285,7 @@ func (s *Server) HTTPHandlerWithOptions(opts HTTPOptions) http.Handler {
 			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return
 		}
-		view, err := s.GetState(args)
+		view, err := s.getStateInternal(args, true)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
@@ -1245,7 +1304,7 @@ func (s *Server) HTTPHandlerWithOptions(opts HTTPOptions) http.Handler {
 			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return
 		}
-		view, err := s.PlayCard(args)
+		view, err := s.playCardInternal(args, true)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
@@ -1264,7 +1323,7 @@ func (s *Server) HTTPHandlerWithOptions(opts HTTPOptions) http.Handler {
 			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return
 		}
-		view, err := s.NextRound(args)
+		view, err := s.nextRoundInternal(args, true)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
@@ -1283,7 +1342,7 @@ func (s *Server) HTTPHandlerWithOptions(opts HTTPOptions) http.Handler {
 			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return
 		}
-		adv, err := s.AskCoach(args)
+		adv, err := s.askCoachInternal(args, true)
 		if err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
@@ -1294,7 +1353,7 @@ func (s *Server) HTTPHandlerWithOptions(opts HTTPOptions) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Mcp-Session-Id")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Mcp-Session-Id, MCP-Protocol-Version")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -1312,10 +1371,13 @@ func (s *Server) HTTPHandlerWithOptions(opts HTTPOptions) http.Handler {
 
 func clientIP(r *http.Request, trustProxy bool) string {
 	if trustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
-			if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
-				return ip
+		vals := r.Header.Values("X-Forwarded-For")
+		for i := len(vals) - 1; i >= 0; i-- {
+			parts := strings.Split(vals[i], ",")
+			for j := len(parts) - 1; j >= 0; j-- {
+				if ip := strings.TrimSpace(parts[j]); ip != "" {
+					return ip
+				}
 			}
 		}
 	}
@@ -1351,22 +1413,22 @@ func whistOpenAPISpec(r *http.Request, publicURL string) map[string]any {
 		},
 		"servers": []map[string]string{{"url": serverURL}},
 		"paths": map[string]any{
-			"/v1/games":            openAPIPost("newGame", "Start a new Whist match and deal Round 1.", newGameSchema()),
-			"/v1/games/state":      openAPIPost("getState", "Get current public table state and your hand.", sessionRefSchema()),
-			"/v1/games/play":       openAPIPost("playCard", "Play a legal card and advance bot turns.", playCardSchema()),
-			"/v1/games/next-round": openAPIPost("nextRound", "Deal the next round in the active match.", sessionRefSchema()),
-			"/v1/games/coach":      openAPIPost("askCoach", "Get a Go PIMC AI Coach move recommendation.", sessionRefSchema()),
+			"/v1/games":            openAPIPost("newGame", "Start a new Whist match and deal Round 1.", newGameSchema(), false),
+			"/v1/games/state":      openAPIPost("getState", "Get current public table state and your hand.", sessionRefSchema(), true),
+			"/v1/games/play":       openAPIPost("playCard", "Play a legal card and advance bot turns.", playCardSchema(), true),
+			"/v1/games/next-round": openAPIPost("nextRound", "Deal the next round in the active match.", sessionRefSchema(), true),
+			"/v1/games/coach":      openAPIPost("askCoach", "Get a Go PIMC AI Coach move recommendation.", sessionRefSchema(), true),
 		},
 	}
 }
 
-func openAPIPost(opID, summary string, schema map[string]any) map[string]any {
+func openAPIPost(opID, summary string, schema map[string]any, bodyRequired bool) map[string]any {
 	return map[string]any{
 		"post": map[string]any{
 			"operationId": opID,
 			"summary":     summary,
 			"requestBody": map[string]any{
-				"required": false,
+				"required": bodyRequired,
 				"content": map[string]any{
 					"application/json": map[string]any{
 						"schema": schema,

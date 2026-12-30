@@ -1,11 +1,9 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261229f';
-import { sound } from './audio/sound.js?v=20261229f';
-import { bgm } from './audio/bgm.js?v=20261229f';
+import { TableGL } from './webgl/table-gl.js?v=20261229g';
+import { sound } from './audio/sound.js?v=20261229g';
+import { bgm } from './audio/bgm.js?v=20261229g';
 import {
-  SUIT_HEARTS,
-  SUIT_SYMBOLS,
   RANK_LABELS,
   cardSuit,
   cardRank,
@@ -13,11 +11,11 @@ import {
   suitPixelSvg,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261229f';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229f';
-import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229f';
-import { pickWhistBanter } from './ui/banter.js?v=20261229f';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229f';
+} from './ui/cards-svg.js?v=20261229g';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229g';
+import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229g';
+import { pickWhistBanter } from './ui/banter.js?v=20261229g';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229g';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -42,7 +40,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261229f');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261229g');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -240,6 +238,8 @@ class WhistApp {
   syncAppInert() {
     const appEl = document.getElementById('app');
     if (appEl) appEl.inert = this.isAnyDialogOpen();
+    const resEl = document.getElementById('result-modal');
+    if (resEl) resEl.inert = this.isAnyPageViewOpen();
   }
 
   focusModalContainer(containerEl) {
@@ -254,6 +254,16 @@ class WhistApp {
 
   restoreFocusIfClosed() {
     this.syncAppInert();
+    if (!this.isAnyPageViewOpen() && document.getElementById('result-modal')?.classList.contains('open')) {
+      const target = this.pageViewReturnFocus;
+      this.pageViewReturnFocus = null;
+      if (target && target.isConnected && document.getElementById('result-modal').contains(target)) {
+        requestAnimationFrame(() => target.focus({ preventScroll: true }));
+      } else {
+        this.focusModalContainer(document.getElementById('result-modal'));
+      }
+      return;
+    }
     if (!this.isAnyDialogOpen() && this.modalReturnFocus) {
       const target = this.modalReturnFocus;
       this.modalReturnFocus = null;
@@ -265,8 +275,12 @@ class WhistApp {
 
   openPageView(view, tab = null, { fromHistory = false } = {}) {
     const wasOpen = this.isAnyPageViewOpen();
-    if (!this.isAnyDialogOpen() && document.activeElement instanceof HTMLElement) {
-      this.modalReturnFocus = document.activeElement;
+    if (!wasOpen && document.activeElement instanceof HTMLElement) {
+      if (document.getElementById('result-modal')?.classList.contains('open')) {
+        this.pageViewReturnFocus = document.activeElement;
+      } else if (!this.isAnyDialogOpen()) {
+        this.modalReturnFocus = document.activeElement;
+      }
     }
     if (view === 'guide') {
       document.getElementById('settings-modal').classList.remove('open');
@@ -392,8 +406,14 @@ class WhistApp {
         match: {
           gameGoal: goal,
           honorsEnabled: Boolean(m.honorsEnabled),
-          points: asPair(m.points, defaults.match.points),
-          games: asPair(m.games, defaults.match.games),
+          points: [
+            asInt(Array.isArray(m.points) ? m.points[0] : 0, 0, 0, goal - 1),
+            asInt(Array.isArray(m.points) ? m.points[1] : 0, 0, 0, goal - 1),
+          ],
+          games: [
+            asInt(Array.isArray(m.games) ? m.games[0] : 0, 0, 0, 2),
+            asInt(Array.isArray(m.games) ? m.games[1] : 0, 0, 0, 2),
+          ],
           rubbers: asPair(m.rubbers, defaults.match.rubbers),
         },
         rubberStats: {
@@ -476,15 +496,42 @@ class WhistApp {
         st.match.rubbers.length !== 2 ||
         (st.phase !== 'playing' && st.phase !== 'round_end')
       ) {
+        this.clearSession();
         return null;
       }
-      for (const h of st.hands) {
-        if (!Array.isArray(h) || h.some((c) => !Number.isInteger(c) || c < 0 || c >= 52)) {
+      if (st.phase === 'round_end') {
+        const res = st.result;
+        if (
+          !res ||
+          typeof res !== 'object' ||
+          !Array.isArray(res.teamTricks) ||
+          res.teamTricks.length !== 2 ||
+          !Array.isArray(res.seatTricks) ||
+          res.seatTricks.length !== 4 ||
+          !Array.isArray(res.totalDelta) ||
+          res.totalDelta.length !== 2
+        ) {
+          this.clearSession();
           return null;
         }
       }
+      for (const h of st.hands) {
+        if (!Array.isArray(h) || h.some((c) => !Number.isInteger(c) || c < 0 || c >= 52)) {
+          this.clearSession();
+          return null;
+        }
+      }
+      if (
+        parsed.lastAiAdaptation &&
+        (typeof parsed.lastAiAdaptation !== 'object' ||
+          !parsed.lastAiAdaptation.prevTier?.key ||
+          !parsed.lastAiAdaptation.nextTier?.key)
+      ) {
+        parsed.lastAiAdaptation = null;
+      }
       return parsed;
     } catch {
+      this.clearSession();
       return null;
     }
   }
@@ -518,6 +565,7 @@ class WhistApp {
           }
           this.tableGL.setMood(this.state.phase === 'round_end' && this.state.result?.winningTeam === 0 ? 'victory' : 'playing');
           this.render();
+          this.applyUrlView({ fromHistory: true });
           if (this.state.phase === 'round_end') {
             this.renderResultModal();
             this.openModal('result-modal');
@@ -530,15 +578,14 @@ class WhistApp {
             this.advanceBotsIfNeeded();
             this.maybeAutoCoach();
           }
-          this.applyUrlView({ fromHistory: true });
           return;
         } catch {
           this.clearSession();
         }
       }
 
-      await this.startNewRound({ silent: true, pauseBots: false });
       this.applyUrlView({ fromHistory: true });
+      await this.startNewRound({ silent: true });
     } catch (err) {
       document.getElementById('loading-text').textContent = t(this.prefs.lang, 'bannerEngineError', {
         msg: err.message,
@@ -552,18 +599,17 @@ class WhistApp {
       this.tableGL.setPointer(e.clientX / Math.max(window.innerWidth, 1), e.clientY / Math.max(window.innerHeight, 1));
     });
 
-    // Unlock shared Web Audio (SFX + Public Domain BGM) on trusted iOS Safari gestures (touchend / click)
-    const unlockEvents = ['touchend', 'click', 'keydown'];
-    const unlockAudio = () => {
+    // Keep lightweight gesture unlock listeners alive so iOS Safari recovers cleanly after backgrounding
+    const nonActivatingKeys = new Set(['Tab', 'Escape', 'Shift', 'Control', 'Alt', 'Meta']);
+    const unlockAudio = (ev) => {
+      if (ev.type === 'keydown' && nonActivatingKeys.has(ev.key)) return;
+      if (sound.ctx?.state === 'running' && sound.iosSessionPrimed && (!this.prefs.bgmOn || bgm.started)) {
+        return;
+      }
       sound.unlock(true);
       if (this.prefs.bgmOn) bgm.unlock();
-      if (sound.ctx?.state === 'running' && sound.iosSessionPrimed) {
-        for (const ev of unlockEvents) {
-          window.removeEventListener(ev, unlockAudio, { capture: true });
-        }
-      }
     };
-    for (const ev of unlockEvents) {
+    for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) {
       window.addEventListener(ev, unlockAudio, { capture: true, passive: true });
     }
 
@@ -598,7 +644,10 @@ class WhistApp {
     });
     document.getElementById('btn-settings').addEventListener('click', () => this.openPageView('settings'));
     document.getElementById('btn-settings-close').addEventListener('click', () => this.closePageView());
-    window.addEventListener('popstate', () => this.applyUrlView({ fromHistory: true }));
+    window.addEventListener('popstate', () => {
+      this.applyUrlView({ fromHistory: true });
+      this.syncLangToUrl(this.prefs.lang);
+    });
 
     document.querySelectorAll('#settings-diff-seg button').forEach((b) => {
       b.addEventListener('click', () => {
@@ -663,7 +712,7 @@ class WhistApp {
     document.getElementById('table-stage').addEventListener('click', (e) => {
       if (
         this.stagedCard !== null &&
-        !e.target.closest('.playing-card, .trick-slot.is-staged, .coach-popover, .seat-card, button')
+        !e.target.closest('.playing-card, .trick-slot.is-staged, .coach-popover, .seat-card, button, [role="button"], .tracker-drawer')
       ) {
         sound.bidClick();
         this.setStagedCard(null);
@@ -772,7 +821,9 @@ class WhistApp {
         const tracker = document.getElementById('tracker-drawer');
         if (tracker && !tracker.classList.contains('hidden')) {
           tracker.classList.add('hidden');
-          document.getElementById('btn-tracker')?.classList.remove('active');
+          const tBtn = document.getElementById('btn-tracker');
+          tBtn?.classList.remove('active');
+          tBtn?.setAttribute('aria-expanded', 'false');
         }
         if (this.stagedCard !== null) {
           this.setStagedCard(null);
@@ -1012,11 +1063,14 @@ class WhistApp {
   handleBotAvatarPoke(seat) {
     if (!this.state || seat < 1 || seat > 3) return;
     const s = this.getDisplayState();
-    const curTrick = s.currentTrick || [];
+    const curTrick = this.trickFreeze?.plays || s.currentTrick || [];
     const currentTrickWinner =
-      curTrick.length > 0
-        ? this.computePartialWinnerSeat(curTrick, s.trumpSuit, s.trickLeadSuit)
-        : -1;
+      this.trickFreeze?.winner >= 0
+        ? this.trickFreeze.winner
+        : curTrick.length > 0
+          ? this.computePartialWinnerSeat(curTrick, s.trumpSuit, s.trickLeadSuit)
+          : -1;
+    const banterState = this.trickFreeze ? { ...s, currentTrick: curTrick } : s;
 
     this.banterPokeCount[seat] = (this.banterPokeCount[seat] || 0) + 1;
     clearTimeout(this.banterPokeResetTimers[seat]);
@@ -1027,7 +1081,7 @@ class WhistApp {
     const line = pickWhistBanter(
       seat,
       {
-        state: s,
+        state: banterState,
         aiLevel: this.getEffectiveAiLevel(),
         currentTrickWinner,
         pokeCount: this.banterPokeCount[seat],
@@ -1198,7 +1252,7 @@ class WhistApp {
   }
 
   // ==================== ROUND LIFECYCLE ====================
-  async startNewRound({ silent = false, pauseBots = false } = {}) {
+  async startNewRound({ silent = false } = {}) {
     const tok = ++this.runToken;
     this.coachRequestId++;
     this.coachPending = false;
@@ -1245,9 +1299,7 @@ class WhistApp {
       );
     }
     this.render();
-    if (!pauseBots) {
-      this.advanceBotsIfNeeded();
-    }
+    this.advanceBotsIfNeeded();
   }
 
   isTwoTapActive() {
@@ -1459,7 +1511,7 @@ class WhistApp {
           }),
           this.sleep(pace.play),
         ]);
-        if (tok !== this.runToken) return;
+        if (tok !== this.runToken || this.isAnyPageViewOpen()) return;
 
         await this.executePlayCard(p, decResp.decision.card, { deferBotAdvance: true });
         if (tok !== this.runToken) return;
@@ -1592,86 +1644,84 @@ class WhistApp {
     this.roundCommitted = true;
     this.lastAiAdaptation = null;
     this.lastRubberSummary = null;
-    {
-      const rs = { ...this.freshRubberStats(), ...(this.prefs.rubberStats || {}) };
-      rs.handsPlayed++;
-      if (res.winningTeam === 0) rs.handsWon++;
-      rs.tricksUs += res.teamTricks[0];
-      rs.tricksThem += res.teamTricks[1];
-      rs.ptsUs += res.totalDelta[0];
-      rs.ptsThem += res.totalDelta[1];
-      rs.youTricks += res.seatTricks[0] || 0;
-      rs.minaTricks += res.seatTricks[2] || 0;
-      if (res.teamTricks[0] > rs.bestHandUs) rs.bestHandUs = res.teamTricks[0];
-      if (res.gameWonBy === 0) rs.gamesUs++;
-      else if (res.gameWonBy === 1) rs.gamesThem++;
+    const rs = { ...this.freshRubberStats(), ...(this.prefs.rubberStats || {}) };
+    rs.handsPlayed++;
+    if (res.winningTeam === 0) rs.handsWon++;
+    rs.tricksUs += res.teamTricks[0];
+    rs.tricksThem += res.teamTricks[1];
+    rs.ptsUs += res.totalDelta[0];
+    rs.ptsThem += res.totalDelta[1];
+    rs.youTricks += res.seatTricks[0] || 0;
+    rs.minaTricks += res.seatTricks[2] || 0;
+    if (res.teamTricks[0] > rs.bestHandUs) rs.bestHandUs = res.teamTricks[0];
+    if (res.gameWonBy === 0) rs.gamesUs++;
+    else if (res.gameWonBy === 1) rs.gamesThem++;
 
-      if (res.rubberWonBy >= 0) {
-        this.lastRubberSummary = {
-          winner: res.rubberWonBy,
-          handsPlayed: rs.handsPlayed,
-          handsWon: rs.handsWon,
-          tricksUs: rs.tricksUs,
-          tricksThem: rs.tricksThem,
-          ptsUs: rs.ptsUs,
-          ptsThem: rs.ptsThem,
-          youTricks: rs.youTricks,
-          minaTricks: rs.minaTricks,
-          bestHandUs: rs.bestHandUs,
-          gamesUs: res.rubberWonBy === 0 ? Math.max(2, rs.gamesUs) : rs.gamesUs,
-          gamesThem: res.rubberWonBy === 1 ? Math.max(2, rs.gamesThem) : rs.gamesThem,
-          rubbersUs: this.state.match.rubbers[0],
-          rubbersThem: this.state.match.rubbers[1],
-        };
-        this.prefs.rubberStats = this.freshRubberStats();
-      } else {
-        this.prefs.rubberStats = rs;
-      }
-
-      const prevMatchPts = this.prefs.match?.points || [0, 0];
-      this.prefs.match = { ...this.state.match };
-      this.prefs.roundNumber++;
-      this.prefs.dealer = (this.prefs.dealer + 1) % 4;
-
-      // Adapt AI strength per completed Set (not every noisy single round)
-      if (res.gameWonBy >= 0) {
-        if (this.prefs.difficulty === 'adaptive') {
-          const prev = this.getEffectiveAiLevel();
-          const setWinner = res.gameWonBy;
-          const usWonSet = setWinner === 0;
-          const goal = this.state.match.gameGoal || 5;
-          const loserIdx = 1 - setWinner;
-          const loserPts = (prevMatchPts[loserIdx] || 0) + (res.totalDelta[loserIdx] || 0);
-          let step = 4;
-          if (loserPts <= 0) step = 7;
-          else if (loserPts <= Math.floor(goal / 2)) step = 5;
-          const rawDelta = usWonSet ? step : -step;
-          const next = Math.max(0, Math.min(100, prev + rawDelta));
-          this.prefs.aiLevel = next;
-          this.lastAiAdaptation = {
-            adaptive: true,
-            prev,
-            next,
-            delta: next - prev,
-            usWon: usWonSet,
-            prevTier: this.getAiTier(prev),
-            nextTier: this.getAiTier(next),
-          };
-        } else {
-          const lvl = this.getEffectiveAiLevel();
-          this.lastAiAdaptation = {
-            adaptive: false,
-            prev: lvl,
-            next: lvl,
-            delta: 0,
-            usWon: res.gameWonBy === 0,
-            prevTier: this.getAiTier(lvl),
-            nextTier: this.getAiTier(lvl),
-          };
-        }
-      }
-      this.savePrefs();
+    if (res.rubberWonBy >= 0) {
+      this.lastRubberSummary = {
+        winner: res.rubberWonBy,
+        handsPlayed: rs.handsPlayed,
+        handsWon: rs.handsWon,
+        tricksUs: rs.tricksUs,
+        tricksThem: rs.tricksThem,
+        ptsUs: rs.ptsUs,
+        ptsThem: rs.ptsThem,
+        youTricks: rs.youTricks,
+        minaTricks: rs.minaTricks,
+        bestHandUs: rs.bestHandUs,
+        gamesUs: res.rubberWonBy === 0 ? Math.max(2, rs.gamesUs) : rs.gamesUs,
+        gamesThem: res.rubberWonBy === 1 ? Math.max(2, rs.gamesThem) : rs.gamesThem,
+        rubbersUs: this.state.match.rubbers[0],
+        rubbersThem: this.state.match.rubbers[1],
+      };
+      this.prefs.rubberStats = this.freshRubberStats();
+    } else {
+      this.prefs.rubberStats = rs;
     }
+
+    const prevMatchPts = this.prefs.match?.points || [0, 0];
+    this.prefs.match = { ...this.state.match };
+    this.prefs.roundNumber = (this.state.roundNumber || this.prefs.roundNumber) + 1;
+    this.prefs.dealer = (this.state.dealer + 1) % 4;
+
+    // Adapt AI strength per completed Set (not every noisy single round)
+    if (res.gameWonBy >= 0) {
+      if (this.prefs.difficulty === 'adaptive') {
+        const prev = this.getEffectiveAiLevel();
+        const setWinner = res.gameWonBy;
+        const usWonSet = setWinner === 0;
+        const goal = this.state.match.gameGoal || 5;
+        const loserIdx = 1 - setWinner;
+        const loserPts = (prevMatchPts[loserIdx] || 0) + (res.totalDelta[loserIdx] || 0);
+        let step = 4;
+        if (loserPts <= 0) step = 7;
+        else if (loserPts <= Math.floor(goal / 2)) step = 5;
+        const rawDelta = usWonSet ? step : -step;
+        const next = Math.max(0, Math.min(100, prev + rawDelta));
+        this.prefs.aiLevel = next;
+        this.lastAiAdaptation = {
+          adaptive: true,
+          prev,
+          next,
+          delta: next - prev,
+          usWon: usWonSet,
+          prevTier: this.getAiTier(prev),
+          nextTier: this.getAiTier(next),
+        };
+      } else {
+        const lvl = this.getEffectiveAiLevel();
+        this.lastAiAdaptation = {
+          adaptive: false,
+          prev: lvl,
+          next: lvl,
+          delta: 0,
+          usWon: res.gameWonBy === 0,
+          prevTier: this.getAiTier(lvl),
+          nextTier: this.getAiTier(lvl),
+        };
+      }
+    }
+    this.savePrefs();
     this.saveSession();
   }
 

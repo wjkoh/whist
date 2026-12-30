@@ -1,5 +1,5 @@
-// Package engine implements rules, belief tracking, PIMC AI bots, coach hints,
-// and a curated tutorial for 4-player Classic Partnership Whist.
+// Package engine implements rules, belief tracking, PIMC AI bots, and coach hints
+// for 4-player Classic Partnership Whist.
 package engine
 
 import (

@@ -436,6 +436,7 @@ async function runSuite() {
       [375, 667],
       [390, 664],
       [390, 844],
+      [768, 1024],
       [844, 390],
     ];
     for (const [w, h] of viewports) {
@@ -443,20 +444,31 @@ async function runSuite() {
       for (const lang of ['en', 'ko']) {
         await cdp.eval(`window.__whistApp.setLanguage('${lang}')`);
         await sleep(60);
-        const fit = await cdp.eval(`({
-          sw: document.documentElement.scrollWidth,
-          cw: window.innerWidth,
-          noWelcome: !document.getElementById('welcome-modal'),
-          handCards: document.querySelectorAll('#player-hand .playing-card').length,
-        })`);
+        const fit = await cdp.eval(`(() => {
+          const strip = document.getElementById('mobile-team-strip');
+          const s2 = document.querySelector('#seat-2 .seat-card') || document.getElementById('seat-2');
+          const sr = strip && getComputedStyle(strip).display !== 'none' ? strip.getBoundingClientRect() : null;
+          const r2 = s2 ? s2.getBoundingClientRect() : null;
+          const seat2OverlapsStrip = !!(sr && r2 && r2.top < sr.bottom - 1 && r2.bottom > sr.top + 1 && r2.left < sr.right - 1 && r2.right > sr.left + 1);
+          return {
+            sw: document.documentElement.scrollWidth,
+            cw: window.innerWidth,
+            noWelcome: !document.getElementById('welcome-modal'),
+            handCards: document.querySelectorAll('#player-hand .playing-card').length,
+            seat2OverlapsStrip,
+            stripBottom: sr ? Math.round(sr.bottom) : 0,
+            seat2Top: r2 ? Math.round(r2.top) : 0,
+          };
+        })()`);
         assert(fit.noWelcome, 'Welcome modal must be removed');
         assert(fit.sw <= fit.cw + 2, `Horizontal overflow at ${w}x${h} (${lang}): scrollWidth=${fit.sw} > innerWidth=${fit.cw}`);
         assert(fit.handCards === 13, `Expected 13 cards in hand at ${w}x${h} (${lang}), got ${fit.handCards}`);
+        assert(!fit.seat2OverlapsStrip, `#seat-2 overlaps #mobile-team-strip at ${w}x${h} (${lang}): seat2Top=${fit.seat2Top} < stripBottom=${fit.stripBottom}`);
       }
     }
     await cdp.setViewport(390, 664, true);
     await cdp.eval(`window.__whistApp.setLanguage('en')`);
-    console.log('  ✓ All 10 instant-tabletop viewport×language checks fit with zero overflow');
+    console.log('  ✓ All 12 phone/tablet/landscape viewport×language checks fit with zero overflow or seat overlap');
 
     // 2. Settings Reset Match & on-demand Hint test
     console.log('\n[Test 2] Real touch tap: Settings -> Reset Match & Hint chip...');

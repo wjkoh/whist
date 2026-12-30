@@ -17,7 +17,9 @@ jobs:
       - name: Format check
         run: test -z "$(gofmt -l .)"
       - name: Vet
-        run: go vet ./...
+        run: |
+          go vet ./...
+          GOOS=js GOARCH=wasm go vet ./cmd/whist-wasm
       - name: Test
         run: go test -race -count=1 ./...
       - name: Build WASM engine
