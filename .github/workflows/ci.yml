@@ -52,6 +52,8 @@ jobs:
         run: node ./e2e/static_validate.mjs
       - name: Run EN/KO i18n Parity & Coverage Audit
         run: node ./e2e/i18n_audit.mjs
+      - name: Run Browser WASM Fresh-User Randomness Audit
+        run: node ./e2e/wasm_rng_test.mjs
       - name: Run Headless Chrome Human-Play E2E Suite
         run: node ./e2e/play_e2e.mjs
       - name: Run Mobile Touch & Responsive Layout E2E Suite
