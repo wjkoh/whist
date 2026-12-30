@@ -6,7 +6,7 @@
 
 Classic 4-player Partnership Whist in the browser, powered by a zero-dependency Go rules and AI engine compiled to WebAssembly.
 
-**[Play at whist.wjkoh.com](https://whist.wjkoh.com/)** · **[한국어](https://whist.wjkoh.com/?lang=ko)**
+**[Play at whist.wjkoh.com](https://whist.wjkoh.com/)** · **[한국어](https://whist.wjkoh.com/?lang=ko)** · **[Design Write-Up](https://wjkoh.com/posts/whist/)**
 
 <p align="center">
   <img src="docs/screenshots/desktop-play.png" alt="Whist desktop view showing Trick 5 of 13 with Hearts trump badges, a 3-trick zig-zag book stack, Set and Match scoreboard, adaptive AI meter, and on-demand Hint" width="100%" />
