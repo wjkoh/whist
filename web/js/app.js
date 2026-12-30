@@ -1,8 +1,8 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261229h';
-import { sound } from './audio/sound.js?v=20261229h';
-import { bgm } from './audio/bgm.js?v=20261229h';
+import { TableGL } from './webgl/table-gl.js?v=20261229i';
+import { sound } from './audio/sound.js?v=20261229i';
+import { bgm } from './audio/bgm.js?v=20261229i';
 import {
   RANK_LABELS,
   cardSuit,
@@ -11,11 +11,11 @@ import {
   suitPixelSvg,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261229h';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229h';
-import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229h';
-import { pickWhistBanter } from './ui/banter.js?v=20261229h';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229h';
+} from './ui/cards-svg.js?v=20261229i';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229i';
+import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229i';
+import { pickWhistBanter } from './ui/banter.js?v=20261229i';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229i';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -40,7 +40,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261229h');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261229i');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -1476,6 +1476,10 @@ class WhistApp {
         const p = this.state.currentPlayer;
         this.render();
 
+        const seatDiff =
+          p === 2 && this.prefs.difficulty === 'casual'
+            ? 'club'
+            : this.prefs.difficulty;
         const seatLevel =
           p === 2 && (this.prefs.difficulty === 'adaptive' || this.prefs.difficulty === 'casual')
             ? Math.max(55, this.getEffectiveAiLevel())
@@ -1485,7 +1489,7 @@ class WhistApp {
             op: 'computeDecision',
             state: this.state,
             player: p,
-            difficulty: this.prefs.difficulty,
+            difficulty: seatDiff,
             aiLevel: seatLevel,
           }),
           this.sleep(pace.play),

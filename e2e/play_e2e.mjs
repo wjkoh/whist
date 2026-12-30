@@ -645,7 +645,50 @@ async function runSuite() {
       handLen: window.__whistApp.state?.hands?.[0]?.length || 0,
     })`);
     assert(healed.lang === 'en' && healed.diff === 'adaptive' && healed.goal === 5 && healed.handLen === 13, `Corrupt storage did not self-heal: ${JSON.stringify(healed)}`);
-    console.log('✓ [7/7] Verified Escape aria-expanded, Settings lang+Back sync, deep-link Guide pause, and corrupt session recovery');
+
+    // 7f. Casual mode must keep partner Mina (Seat 2) at Club/PIMC LV.55+ (not difficulty:'casual' which Go clamps to LV.15)
+    await cdp.click('#btn-settings');
+    await cdp.waitFor(`document.getElementById('settings-modal').classList.contains('open')`, 'Settings open for Casual check');
+    await cdp.click('#settings-diff-seg button[data-diff="casual"]');
+    await cdp.click('#settings-speed-seg button[data-speed="brisk"]');
+    await cdp.click('#btn-settings-close');
+    await cdp.eval(`(() => {
+      const app = window.__whistApp;
+      window.__casualBotCalls = [];
+      const origCall = app.engine.call.bind(app.engine);
+      app.engine.call = async (req) => {
+        const resp = await origCall(req);
+        if (req && req.op === 'computeDecision') {
+          window.__casualBotCalls.push({
+            player: req.player,
+            difficulty: req.difficulty,
+            aiLevel: req.aiLevel,
+            winRatePct: resp?.decision?.winRatePct,
+          });
+        }
+        return resp;
+      };
+      // Reset to a fresh round with South leading so all 3 bots (Seats 1, 2, 3) act on Trick 1
+      app.prefs.dealer = 3;
+      app.savePrefs();
+      return app.startNewRound({ silent: true });
+    })()`);
+    await cdp.waitFor(`!!document.querySelector('#player-hand .playing-card:not(.card-illegal)') && !window.__whistApp.botBusy`, 'South turn in Casual mode');
+    await cdp.click('#player-hand .playing-card:not(.card-illegal)');
+    await cdp.waitFor(`(window.__casualBotCalls || []).length >= 3`, 'All 3 bots acted on Casual Trick 1');
+    const casualCalls = await cdp.eval(`window.__casualBotCalls`);
+    const seat1Call = casualCalls.find((c) => c.player === 1);
+    const seat2Call = casualCalls.find((c) => c.player === 2);
+    const seat3Call = casualCalls.find((c) => c.player === 3);
+    assert(seat1Call && seat2Call && seat3Call, `Missing bot calls in Casual mode: ${JSON.stringify(casualCalls)}`);
+    assert(seat1Call.difficulty === 'casual' && seat1Call.aiLevel === 15 && seat1Call.winRatePct === -1, `Expected Seat 1 Casual LV.15 heuristic: ${JSON.stringify(seat1Call)}`);
+    assert(seat3Call.difficulty === 'casual' && seat3Call.aiLevel === 15 && seat3Call.winRatePct === -1, `Expected Seat 3 Casual LV.15 heuristic: ${JSON.stringify(seat3Call)}`);
+    assert(
+      seat2Call.difficulty !== 'casual' && seat2Call.aiLevel >= 55,
+      `Partner Mina (Seat 2) in Casual mode must NOT pass difficulty:'casual' (which Go resolves to LV.15): ${JSON.stringify(seat2Call)}`
+    );
+
+    console.log('✓ [7/7] Verified Escape aria-expanded, Settings lang+Back sync, deep-link Guide pause, Casual partner floor, and corrupt session recovery');
 
     assert(cdp.consoleErrors.length === 0, `Console errors:\n${cdp.consoleErrors.join('\n')}`);
     assert(cdp.consoleWarnings.length === 0, `Console warnings:\n${cdp.consoleWarnings.join('\n')}`);

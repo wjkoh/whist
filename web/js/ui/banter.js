@@ -1,8 +1,8 @@
 // Whist — Context-Aware Bot Avatar Easter Egg Banter (EN / KO)
 // Strictly uses publicly observable table state only (never reads private bot hands).
 
-import { SUIT_SYMBOLS, cardSuit, formatCardText } from './cards-svg.js?v=20261229h';
-import { SUIT_NAMES } from '../i18n.js?v=20261229h';
+import { SUIT_SYMBOLS, cardSuit, formatCardText } from './cards-svg.js?v=20261229i';
+import { SUIT_NAMES } from '../i18n.js?v=20261229i';
 
 // Seats: 1 = Junho (West, Opponent), 2 = Mina (North, Partner), 3 = Taehyun (East, Opponent)
 const POKE_LINES = {
