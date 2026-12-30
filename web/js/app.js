@@ -1,8 +1,8 @@
 // Whist (휘스트) — Main Game Controller (Go WASM Worker + WebGL2 + Zig-Zag Trick Books + Bilingual Guide)
 
-import { TableGL } from './webgl/table-gl.js?v=20261229g';
-import { sound } from './audio/sound.js?v=20261229g';
-import { bgm } from './audio/bgm.js?v=20261229g';
+import { TableGL } from './webgl/table-gl.js?v=20261229h';
+import { sound } from './audio/sound.js?v=20261229h';
+import { bgm } from './audio/bgm.js?v=20261229h';
 import {
   RANK_LABELS,
   cardSuit,
@@ -11,11 +11,11 @@ import {
   suitPixelSvg,
   formatCardText,
   createCardElement,
-} from './ui/cards-svg.js?v=20261229g';
-import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229g';
-import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229g';
-import { pickWhistBanter } from './ui/banter.js?v=20261229g';
-import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229g';
+} from './ui/cards-svg.js?v=20261229h';
+import { GuideController, renderCardTracker } from './ui/guide.js?v=20261229h';
+import { buildSetRingsPairHtml, pixelTrophySvg } from './ui/score-icons.js?v=20261229h';
+import { pickWhistBanter } from './ui/banter.js?v=20261229h';
+import { SUIT_NAMES, SEAT_NAMES, SEAT_DIRS, t } from './i18n.js?v=20261229h';
 
 const STORAGE_KEY = 'whist_prefs_v1';
 const SESSION_KEY = 'whist_session_v1';
@@ -40,7 +40,7 @@ const PACE_MS = {
 // ==================== WASM WORKER RPC CLIENT ====================
 class WasmEngineClient {
   constructor() {
-    this.worker = new Worker('./js/wasm-worker.js?v=20261229g');
+    this.worker = new Worker('./js/wasm-worker.js?v=20261229h');
     this.nextId = 1;
     this.pending = new Map();
     this.fatalError = null;
@@ -933,28 +933,6 @@ class WhistApp {
     document.getElementById('btn-bgm-next').textContent = t(L, 'btnNextTrack');
     this.updateBgmTrackLabel();
     document.getElementById('s-sound-lbl').textContent = t(L, 'settingSound');
-    const pdfHref = L === 'ko' ? './assets/whist-offline-kit-ko.pdf' : './assets/whist-offline-kit-en.pdf';
-    const pdfFile = L === 'ko' ? 'whist-offline-kit-ko.pdf' : 'whist-offline-kit-en.pdf';
-    const guidePdfBtn = document.getElementById('btn-guide-pdf');
-    if (guidePdfBtn) {
-      guidePdfBtn.textContent = t(L, 'btnPrintPdf');
-      guidePdfBtn.setAttribute('href', pdfHref);
-    }
-    const sPdfLbl = document.getElementById('s-pdf-lbl');
-    if (sPdfLbl) sPdfLbl.textContent = t(L, 'settingOfflinePdf');
-    const sPdfSub = document.getElementById('s-pdf-sub');
-    if (sPdfSub) sPdfSub.textContent = t(L, 'settingOfflinePdfSub');
-    const sPdfView = document.getElementById('btn-settings-pdf-view');
-    if (sPdfView) {
-      sPdfView.textContent = t(L, 'btnPrintShort');
-      sPdfView.setAttribute('href', pdfHref);
-    }
-    const sPdfDl = document.getElementById('btn-settings-pdf-dl');
-    if (sPdfDl) {
-      sPdfDl.textContent = t(L, 'btnPdfShort');
-      sPdfDl.setAttribute('href', pdfHref);
-      sPdfDl.setAttribute('download', pdfFile);
-    }
     document.getElementById('s-music-credit').textContent = t(L, 'musicCredit');
     document.getElementById('btn-settings-reset').textContent = t(L, 'btnResetScores');
     document.getElementById('s-author-link').textContent = t(L, 'footerAuthor');
@@ -1499,7 +1477,7 @@ class WhistApp {
         this.render();
 
         const seatLevel =
-          p === 2 && this.prefs.difficulty === 'adaptive'
+          p === 2 && (this.prefs.difficulty === 'adaptive' || this.prefs.difficulty === 'casual')
             ? Math.max(55, this.getEffectiveAiLevel())
             : this.getEffectiveAiLevel();
         const [decResp] = await Promise.all([

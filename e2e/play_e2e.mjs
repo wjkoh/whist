@@ -478,7 +478,7 @@ async function runSuite() {
     await cdp.click('#btn-lang');
     console.log('✓ [4/7] Verified 4-Tab Visual Guide, 52-card Memory Tracker, and EN ↔ 한국어');
 
-    // [5/7] Settings toggles (Set Target, CRT, Rule Hints, Next Track, Scoring Legend) + Offline PDF checks
+    // [5/7] Settings toggles (Set Target, CRT, Rule Hints, Next Track, Scoring Legend)
     await cdp.click('#btn-sb-legend');
     const legendOpen = await cdp.eval(`!document.getElementById('sb-legend').classList.contains('hidden') && document.getElementById('btn-sb-legend').getAttribute('aria-expanded') === 'true'`);
     assert(legendOpen, 'Desktop scoring legend failed to open');
@@ -497,13 +497,8 @@ async function runSuite() {
     await cdp.click('#btn-bgm-next');
     const trackAfter = await cdp.eval(`document.getElementById('s-bgm-track').textContent`);
     assert(trackAfter !== trackBefore, 'BGM Next Track did not advance');
-    const pdfChecks = await cdp.eval(`Promise.all([
-      fetch('./assets/whist-offline-kit-en.pdf').then(r => r.status),
-      fetch('./assets/whist-offline-kit-ko.pdf').then(r => r.status),
-    ])`);
-    assert(pdfChecks[0] === 200 && pdfChecks[1] === 200, `Offline PDF fetch failed: ${JSON.stringify(pdfChecks)}`);
     await cdp.click('#btn-settings-close');
-    console.log('✓ [5/7] Verified Settings toggles, scoring legend, BGM next track, and EN/KO offline PDFs');
+    console.log('✓ [5/7] Verified Settings toggles, scoring legend, and BGM next track');
 
     // [6/7] Match Victory (Rubber) Splash + Reload Stats Persistence & Uncommitted round_end recovery
     await cdp.eval(`(() => {

@@ -541,23 +541,20 @@ async function runSuite() {
     // 3. Touch tests for Guide, Tracker, BGM
     console.log('\n[Test 3] Real touch taps: Guide, Tracker, BGM...');
 
-    // Guide single-page continuous TOC + offline PDF links + URL view/tab sync + browser Back button
+    // Guide single-page continuous TOC + URL view/tab sync + browser Back button
     await cdp.touchTap('#btn-guide');
     await cdp.waitFor(`document.getElementById('guide-modal').classList.contains('open')`, 'guide open');
     await sleep(120);
     await cdp.shot('whist-mobile-guide-page-664');
     const guideCheck = await cdp.eval(`(() => {
       const c = document.querySelector('#guide-modal .modal-guide');
-      const pdfLink = document.getElementById('btn-guide-pdf');
       return {
         noHScroll: c.scrollWidth <= c.clientWidth + 2,
         sectionsCount: document.querySelectorAll('#guide-body .guide-doc-section').length,
-        pdfHref: pdfLink ? pdfLink.getAttribute('href') : '',
       };
     })()`);
     assert(guideCheck.noHScroll, 'Guide page view overflows horizontally on mobile');
     assert(guideCheck.sectionsCount === 4, `Expected all 4 Guide sections in continuous page, got ${guideCheck.sectionsCount}`);
-    assert(guideCheck.pdfHref.endsWith('whist-offline-kit-en.pdf'), `Expected EN offline PDF link, got ${guideCheck.pdfHref}`);
     const guideUrl1 = await cdp.eval(`window.location.search`);
     assert(guideUrl1.includes('view=guide'), `Expected ?view=guide in URL, got ${guideUrl1}`);
     await cdp.eval(`document.querySelectorAll('#guide-tabs .guide-tab')[1].click()`);

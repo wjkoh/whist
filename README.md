@@ -25,7 +25,7 @@ Classic 4-player Partnership Whist in the browser, powered by a zero-dependency 
 - **Go + WebAssembly AI:** Rules, belief tracking, turned-up trump memory, partnership signals, and determinized PIMC search run in a Web Worker. Bots never inspect hidden hands.
 - **Zig-Zag Trick Books:** Captured tricks stack face-down in an alternating tabletop pattern so the 6-trick book and overtricks read at a glance.
 - **On-Demand AI Coach & Adaptive Ladder:** Tap **Hint** on any turn for a deterministic PIMC recommendation with win probability. Bots adapt across 6 tiers from Bronze to Master after each Set.
-- **Bilingual EN/KO & Printable Kit:** Switch between English and Korean mid-hand across prompts, hints, bot banter, and the single-page Visual Guide. Download or print 2-page US Letter rules and scorecard PDFs in both languages.
+- **Bilingual EN/KO:** Switch between English and Korean mid-hand across prompts, hints, bot banter, and the single-page Visual Guide.
 - **Pixel Art & Parlor Audio:** Bayer-dithered WebGL2 plasma table, crisp SVG playing cards, 16-bit tablemate portraits, self-hosted Galmuri11 typography, and 6 synthesized public-domain classical pieces.
 
 ## Rules at a Glance
@@ -93,7 +93,7 @@ Add `--trust-proxy` only behind a trusted reverse proxy that sets `X-Forwarded-F
 | `cmd/whist-wasm/` | WebAssembly RPC bridge compiled to `web/whist.wasm` |
 | `cmd/whist-mcp/` | Dual-mode `stdio` and Streamable HTTP MCP + OpenAPI 3.1 server |
 | `cmd/whist-sim/` | Multi-core self-play simulator and benchmark CLI |
-| `web/` | Static frontend, WebGL2 shader, Web Audio SFX/BGM, SVG cards, and offline PDFs |
+| `web/` | Static frontend, WebGL2 shader, Web Audio SFX/BGM, and SVG cards |
 | `skills/whist/` | Agent skill instructions for playing through `whist-mcp` |
 | `e2e/` | Static HTML/JS/CSS validator, EN/KO audit, and desktop + mobile Chrome E2E suites |
 

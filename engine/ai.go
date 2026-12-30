@@ -601,6 +601,62 @@ func pruneEquivalentMoves(state *State, moves []Card, played *[DeckSize]bool) []
 	return kept
 }
 
+// prunePartnerTrollMoves filters out pointless partner-overtakes and partner-ruffs
+// before Monte Carlo rollouts so rollout variance never makes a bot trump or overtake
+// its own partner's guaranteed (4th-seat) or solid master (3rd-seat) winning trick.
+func prunePartnerTrollMoves(state *State, player int, moves []Card, belief *BeliefState) []Card {
+	seatPos := len(state.CurrentTrick)
+	if len(moves) <= 1 || (seatPos != 2 && seatPos != 3) {
+		return moves
+	}
+	trump := state.TrumpSuit
+	leadSuit := state.TrickLeadSuit
+	curWinIdx := ResolveTrickWinnerIndex(state.CurrentTrick, trump, leadSuit)
+	if state.CurrentTrick[curWinIdx].Player != PartnerOf(player) {
+		return moves
+	}
+	curWinCard := state.CurrentTrick[curWinIdx].Card
+	canFollow := moves[0].Suit() == leadSuit
+
+	partnerSolid := seatPos == 3
+	if !partnerSolid {
+		higherOut := 0
+		for r := curWinCard.Rank() + 1; r <= RankA; r++ {
+			hc := MakeCard(curWinCard.Suit(), r)
+			if !belief.Played[hc] && !ContainsCard(state.Hands[player], hc) {
+				higherOut++
+			}
+		}
+		partnerSolid = (leadSuit != trump && curWinCard.Suit() == trump) ||
+			higherOut == 0 || curWinCard.Rank() >= RankK
+	}
+	if !partnerSolid {
+		return moves
+	}
+
+	filtered := make([]Card, 0, len(moves))
+	if !canFollow {
+		for _, c := range moves {
+			if c.Suit() != trump {
+				filtered = append(filtered, c)
+			}
+		}
+	} else {
+		hyp := make([]TrickPlay, len(state.CurrentTrick)+1)
+		copy(hyp, state.CurrentTrick)
+		for _, c := range moves {
+			hyp[len(hyp)-1] = TrickPlay{Player: player, Card: c}
+			if ResolveTrickWinnerIndex(hyp, trump, leadSuit) != len(hyp)-1 {
+				filtered = append(filtered, c)
+			}
+		}
+	}
+	if len(filtered) == 0 {
+		return moves
+	}
+	return filtered
+}
+
 // playTiebreak provides a tiny deterministic preference (strictly below a single-world
 // trick delta so it never overrides a real Monte Carlo trick gain): shed the lowest card
 // when losing a trick, win cheaply, and save trumps when discarding.
@@ -686,6 +742,7 @@ func ChoosePlayCardWithLevel(state *State, player int, diff Difficulty, aiLevel 
 	}
 
 	candidates := pruneEquivalentMoves(state, leg.LegalCards, &belief.Played)
+	candidates = prunePartnerTrollMoves(state, player, candidates, &belief)
 	if len(candidates) == 1 {
 		return annotatePlayDecision(state, player, candidates[0], &belief, -1)
 	}

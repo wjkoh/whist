@@ -8,9 +8,9 @@ import {
   SUIT_SYMBOLS,
   RANK_LABELS,
   createCardElement,
-} from './cards-svg.js?v=20261229g';
-import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261229g';
-import { t } from '../i18n.js?v=20261229g';
+} from './cards-svg.js?v=20261229h';
+import { buildSetRingSvg, pixelTrophySvg } from './score-icons.js?v=20261229h';
+import { t } from '../i18n.js?v=20261229h';
 
 const GUIDE_TABS = {
   en: [
@@ -129,34 +129,6 @@ export class GuideController {
     }
 
     this.bodyEl.innerHTML = '';
-
-    // Printable Offline Kit Card at top of Guide
-    const pdfHref = isKo ? './assets/whist-offline-kit-ko.pdf' : './assets/whist-offline-kit-en.pdf';
-    const pdfFile = isKo ? 'whist-offline-kit-ko.pdf' : 'whist-offline-kit-en.pdf';
-    const kitBanner = document.createElement('div');
-    kitBanner.className = 'guide-print-banner';
-    kitBanner.innerHTML = isKo
-      ? `
-        <div class="gpb-copy">
-          <strong>실제 카드로 오프라인 플레이</strong>
-          <span>준비물, 진행 순서, 2라운드 예시 시나리오, 4매치 인쇄용 점수판이 담긴 2페이지 흑백 인쇄 PDF입니다.</span>
-        </div>
-        <div class="gpb-actions">
-          <a class="btn btn-gold btn-sm" href="${pdfHref}" target="_blank" rel="noopener noreferrer">${t(lang, 'btnPrintPdf')}</a>
-          <a class="btn btn-secondary btn-sm" href="${pdfHref}" download="${pdfFile}">${t(lang, 'btnDownloadPdf')}</a>
-        </div>
-      `
-      : `
-        <div class="gpb-copy">
-          <strong>Play Offline with a Real Deck</strong>
-          <span>2-page print-friendly US Letter PDF with what you need, step-by-step tabletop rules, a worked example, and a 4-match scorecard.</span>
-        </div>
-        <div class="gpb-actions">
-          <a class="btn btn-gold btn-sm" href="${pdfHref}" target="_blank" rel="noopener noreferrer">${t(lang, 'btnPrintPdf')}</a>
-          <a class="btn btn-secondary btn-sm" href="${pdfHref}" download="${pdfFile}">${t(lang, 'btnDownloadPdf')}</a>
-        </div>
-      `;
-    this.bodyEl.appendChild(kitBanner);
 
     // Render all 4 sections sequentially as one continuous readable webpage
     this.renderBasics(lang);

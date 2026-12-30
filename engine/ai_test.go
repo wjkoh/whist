@@ -6,42 +6,53 @@ import (
 )
 
 func TestFullSelfPlayInvariants(t *testing.T) {
-	rng := rand.New(rand.NewPCG(20261227, 424242))
-	const numHands = 80
+	dealRNG := rand.New(rand.NewPCG(20261227, 424242))
+	aiRNG := rand.New(rand.NewPCG(20261230, 888888))
+	const numPairs = 40 // 80 hands played as duplicate mirrored deals to cancel deal luck
 
-	team0Wins := 0
-	for h := 0; h < numHands; h++ {
-		st := NewRound(h%NumPlayers, h+1, MatchScore{GameGoal: 5}, rng, nil)
-		for st.Phase == PhasePlaying {
-			p := st.CurrentPlayer
-			diff := DifficultyCasual
-			if p == 0 || p == 2 {
-				diff = DifficultyClub
+	clubTricks := 0
+	casualTricks := 0
+	clubWins := 0
+	totalHands := numPairs * 2
+
+	for pair := 0; pair < numPairs; pair++ {
+		base := NewRound(pair%NumPlayers, pair+1, MatchScore{GameGoal: 5}, dealRNG, nil)
+		for swap := 0; swap < 2; swap++ {
+			st := base.Clone()
+			clubTeam := swap // swap 0: Team 0 is Club; swap 1: Team 1 is Club
+			for st.Phase == PhasePlaying {
+				p := st.CurrentPlayer
+				diff := DifficultyCasual
+				if TeamOf(p) == clubTeam {
+					diff = DifficultyClub
+				}
+				dec := ChoosePlayCard(st, p, diff, aiRNG)
+				var err error
+				st, err = ApplyPlay(st, p, dec.Card)
+				if err != nil {
+					t.Fatalf("pair %d swap %d trick %d play error: %v", pair, swap, st.TrickNumber, err)
+				}
 			}
-			dec := ChoosePlayCard(st, p, diff, rng)
-			var err error
-			st, err = ApplyPlay(st, p, dec.Card)
-			if err != nil {
-				t.Fatalf("hand %d trick %d play error: %v", h, st.TrickNumber, err)
+			if st.Result == nil {
+				t.Fatalf("pair %d swap %d ended without result", pair, swap)
 			}
-		}
-		if st.Result == nil {
-			t.Fatalf("hand %d ended without result", h)
-		}
-		if st.Result.TeamTricks[0]+st.Result.TeamTricks[1] != TotalTricks {
-			t.Fatalf("hand %d trick conservation violated: %v", h, st.Result.TeamTricks)
-		}
-		if st.TurnUpVisible {
-			t.Fatalf("hand %d turn-up card must not remain visible after Trick 1", h)
-		}
-		if st.Result.WinningTeam == 0 {
-			team0Wins++
+			if st.Result.TeamTricks[0]+st.Result.TeamTricks[1] != TotalTricks {
+				t.Fatalf("pair %d swap %d trick conservation violated: %v", pair, swap, st.Result.TeamTricks)
+			}
+			if st.TurnUpVisible {
+				t.Fatalf("pair %d swap %d turn-up card must not remain visible after Trick 1", pair, swap)
+			}
+			clubTricks += st.Result.TeamTricks[clubTeam]
+			casualTricks += st.Result.TeamTricks[1-clubTeam]
+			if st.Result.WinningTeam == clubTeam {
+				clubWins++
+			}
 		}
 	}
-	t.Logf("Self-play %d hands complete: Club (Team 0) beat Casual (Team 1) in %d/%d hands (%.1f%%)",
-		numHands, team0Wins, numHands, float64(team0Wins)*100/float64(numHands))
-	if team0Wins < numHands/2 {
-		t.Fatalf("expected Club team to outperform Casual team, won only %d/%d", team0Wins, numHands)
+	t.Logf("Duplicate self-play %d hands (%d mirrored pairs) complete: Club won %d/%d hands (%.1f%%), tricks %d vs %d",
+		totalHands, numPairs, clubWins, totalHands, float64(clubWins)*100/float64(totalHands), clubTricks, casualTricks)
+	if clubTricks <= casualTricks {
+		t.Fatalf("expected Club team to win more tricks than Casual on duplicate deals, got %d vs %d", clubTricks, casualTricks)
 	}
 }
 
@@ -93,5 +104,86 @@ func TestDuckPrefersLowestCard(t *testing.T) {
 	want := MakeCard(SuitSpades, Rank2)
 	if dec.Card != want {
 		t.Fatalf("expected AI Coach to duck with lowest card %v, got %v", want, dec.Card)
+	}
+}
+
+func TestPartnerNoTrollingInPIMC(t *testing.T) {
+	rng := rand.New(rand.NewPCG(20261230, 99991))
+	fourthSeatRuffs := 0
+	fourthSeatOvertakes := 0
+	thirdSeatMasterRuffs := 0
+	thirdSeatMasterOvertakes := 0
+
+	for g := 0; g < 60; g++ {
+		st := NewRound(g%4, g+1, MatchScore{GameGoal: 5}, rng, nil)
+		for st.Phase == PhasePlaying {
+			p := st.CurrentPlayer
+			seatPos := len(st.CurrentTrick)
+			dec := ChoosePlayCardWithLevel(st, p, DifficultyAdaptive, 55, rng)
+			c := dec.Card
+
+			if seatPos >= 2 {
+				winIdx := ResolveTrickWinnerIndex(st.CurrentTrick, st.TrumpSuit, st.TrickLeadSuit)
+				curWinner := st.CurrentTrick[winIdx].Player
+				curWinCard := st.CurrentTrick[winIdx].Card
+				if curWinner == PartnerOf(p) {
+					leg := AnalyzeHandLegality(st, p)
+					canFollow := leg.LegalCards[0].Suit() == st.TrickLeadSuit
+					hasPlainDiscard := false
+					hasLowerCard := false
+					for _, lc := range leg.LegalCards {
+						if lc.Suit() != st.TrumpSuit {
+							hasPlainDiscard = true
+						}
+						if canFollow && lc.Rank() < curWinCard.Rank() {
+							hasLowerCard = true
+						}
+					}
+					hyp := append(append([]TrickPlay{}, st.CurrentTrick...), TrickPlay{Player: p, Card: c})
+					overtook := ResolveTrickWinnerIndex(hyp, st.TrumpSuit, st.TrickLeadSuit) == len(hyp)-1
+
+					if seatPos == 3 {
+						if !canFollow && c.Suit() == st.TrumpSuit && hasPlainDiscard {
+							fourthSeatRuffs++
+						}
+						if canFollow && overtook && hasLowerCard {
+							fourthSeatOvertakes++
+						}
+					} else if seatPos == 2 {
+						belief := BuildBelief(st, p)
+						higherOut := 0
+						for r := curWinCard.Rank() + 1; r <= RankA; r++ {
+							hc := MakeCard(curWinCard.Suit(), r)
+							if !belief.Played[hc] && !ContainsCard(st.Hands[p], hc) {
+								higherOut++
+							}
+						}
+						partnerSolid := (st.TrickLeadSuit != st.TrumpSuit && curWinCard.Suit() == st.TrumpSuit) ||
+							higherOut == 0 || curWinCard.Rank() >= RankK
+						if partnerSolid {
+							if !canFollow && c.Suit() == st.TrumpSuit && hasPlainDiscard {
+								thirdSeatMasterRuffs++
+							}
+							if canFollow && overtook && hasLowerCard {
+								thirdSeatMasterOvertakes++
+							}
+						}
+					}
+				}
+			}
+
+			var err error
+			st, err = ApplyPlay(st, p, c)
+			if err != nil {
+				t.Fatalf("game %d apply play err: %v", g, err)
+			}
+		}
+	}
+
+	if fourthSeatRuffs > 0 || fourthSeatOvertakes > 0 || thirdSeatMasterRuffs > 0 || thirdSeatMasterOvertakes > 0 {
+		t.Fatalf(
+			"partner AI trolled across 60 hands at LV.55: 4thSeatRuffs=%d 4thSeatOvertakes=%d 3rdSeatMasterRuffs=%d 3rdSeatMasterOvertakes=%d",
+			fourthSeatRuffs, fourthSeatOvertakes, thirdSeatMasterRuffs, thirdSeatMasterOvertakes,
+		)
 	}
 }

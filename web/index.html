@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Whist | Classic 4-Player Partnership Card Game</title>
-  <meta name="description" content="Play Classic 4-Player Partnership Whist solo in your browser against non-cheating Go WebAssembly PIMC AI bots, with zig-zag tabletop trick stacks, visual guide, printable offline kit, and English/Korean support." />
+  <meta name="description" content="Play Classic 4-Player Partnership Whist solo in your browser against non-cheating Go WebAssembly PIMC AI bots, with zig-zag tabletop trick stacks, visual guide, and English/Korean support." />
   <meta name="theme-color" content="#191c24" />
   <link rel="canonical" href="https://whist.wjkoh.com/" />
   <link rel="alternate" hreflang="en" href="https://whist.wjkoh.com/" />
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Whist" />
   <meta property="og:title" content="Whist — Classic 4-Player Partnership Card Game" />
-  <meta property="og:description" content="Play Classic 4-Player Partnership Whist solo in your browser against non-cheating Go WebAssembly PIMC AI bots, with zig-zag trick stacks, visual guide, printable offline kit, and EN/KO support." />
+  <meta property="og:description" content="Play Classic 4-Player Partnership Whist solo in your browser against non-cheating Go WebAssembly PIMC AI bots, with zig-zag trick stacks, visual guide, and EN/KO support." />
   <meta property="og:url" content="https://whist.wjkoh.com/" />
   <meta property="og:image" content="https://whist.wjkoh.com/assets/og-image.png" />
   <meta property="og:image:width" content="1200" />
@@ -29,7 +29,7 @@
   <link rel="icon" href="./favicon.ico" sizes="32x32" />
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="manifest" href="./site.webmanifest" />
-  <link rel="stylesheet" href="./css/style.css?v=20261229g" />
+  <link rel="stylesheet" href="./css/style.css?v=20261229h" />
 </head>
 <body>
   <canvas id="table-canvas" aria-hidden="true"></canvas>
@@ -244,14 +244,14 @@
     </div>
   </div>
 
-  <!-- Single-Page Visual Guide with Sticky TOC & Printable Offline PDF Kit -->
+  <!-- Single-Page Visual Guide with Sticky TOC -->
   <div id="guide-modal" class="modal-backdrop page-view" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
     <div class="modal-card modal-guide page-view-sheet">
       <header class="page-view-bar" id="guide-sticky-bar">
         <div class="page-view-bar-inner">
           <button type="button" id="btn-guide-close" class="btn-back-nav" aria-label="Back">← Back</button>
           <h2 id="guide-modal-title">Whist Visual Guide</h2>
-          <a id="btn-guide-pdf" class="btn-pdf-nav" href="./assets/whist-offline-kit-en.pdf" target="_blank" rel="noopener noreferrer">Print PDF</a>
+          <span class="page-view-spacer" aria-hidden="true"></span>
         </div>
         <div class="page-view-tabs-wrap">
           <nav id="guide-tabs" class="guide-tabs" aria-label="Guide sections"></nav>
@@ -352,16 +352,6 @@
             <span id="s-sound-lbl">Sound Effects</span>
             <input type="checkbox" id="chk-sound" checked />
           </label>
-          <div class="setting-pdf-row">
-            <div class="setting-pdf-copy">
-              <strong id="s-pdf-lbl">Offline Guide &amp; Scorecard</strong>
-              <small id="s-pdf-sub">2-page printable US Letter PDF (rules, example &amp; 4-match scorecard)</small>
-            </div>
-            <div class="setting-pdf-actions">
-              <a id="btn-settings-pdf-view" class="btn btn-secondary btn-sm" href="./assets/whist-offline-kit-en.pdf" target="_blank" rel="noopener noreferrer">Print</a>
-              <a id="btn-settings-pdf-dl" class="btn btn-gold btn-sm" href="./assets/whist-offline-kit-en.pdf" download="whist-offline-kit-en.pdf">PDF</a>
-            </div>
-          </div>
         </div>
         <div class="settings-footer settings-footer-flow">
           <button type="button" id="btn-settings-reset" class="btn btn-ghost">Reset Match</button>
@@ -378,6 +368,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/app.js?v=20261229g"></script>
+  <script type="module" src="./js/app.js?v=20261229h"></script>
 </body>
 </html>
