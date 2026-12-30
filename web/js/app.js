@@ -248,19 +248,20 @@ class WhistApp {
       'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
     );
     if (focusable && typeof focusable.focus === 'function') {
-      requestAnimationFrame(() => focusable.focus({ preventScroll: true }));
+      focusable.focus({ preventScroll: true });
     }
   }
 
   restoreFocusIfClosed() {
     this.syncAppInert();
-    if (!this.isAnyPageViewOpen() && document.getElementById('result-modal')?.classList.contains('open')) {
+    const resEl = document.getElementById('result-modal');
+    if (!this.isAnyPageViewOpen() && resEl?.classList.contains('open')) {
       const target = this.pageViewReturnFocus;
       this.pageViewReturnFocus = null;
-      if (target && target.isConnected && document.getElementById('result-modal').contains(target)) {
-        requestAnimationFrame(() => target.focus({ preventScroll: true }));
+      if (target && target.isConnected && resEl.contains(target)) {
+        target.focus({ preventScroll: true });
       } else {
-        this.focusModalContainer(document.getElementById('result-modal'));
+        this.focusModalContainer(resEl);
       }
       return;
     }
@@ -268,7 +269,7 @@ class WhistApp {
       const target = this.modalReturnFocus;
       this.modalReturnFocus = null;
       if (target.isConnected && typeof target.focus === 'function') {
-        requestAnimationFrame(() => target.focus({ preventScroll: true }));
+        target.focus({ preventScroll: true });
       }
     }
   }

@@ -543,7 +543,7 @@ async function runSuite() {
     assert(guideOverResult.resultInert && guideOverResult.appInert, `Background result-modal must be inert while Guide is open: ${JSON.stringify(guideOverResult)}`);
     await cdp.click('#btn-guide-close');
     await cdp.waitFor(`!document.getElementById('guide-modal')?.classList.contains('open')`, 'Guide closed back to Result');
-    await sleep(100);
+    await cdp.waitFor(`document.getElementById('result-modal')?.inert === false && document.getElementById('result-modal')?.contains(document.activeElement)`, 'Focus returned to Result modal');
     const focusAfterGuide = await cdp.eval(`({
       resultInert: document.getElementById('result-modal')?.inert === true,
       activeInResult: document.getElementById('result-modal')?.contains(document.activeElement) === true,
@@ -588,11 +588,12 @@ async function runSuite() {
     await cdp.eval(`window.__whistApp.setLanguage('en')`);
 
     // 7c. Deep-linked ?view=guide on a bot turn must pause bots until Guide closes
-    await cdp.eval(`(() => {
+    const beforeTrickCards = await cdp.eval(`(() => {
       const app = window.__whistApp;
       const st = structuredClone(app.state);
       st.currentPlayer = 1; // Bot's turn on restore
       localStorage.setItem('whist_session_v1', JSON.stringify({ v: 1, state: st, roundCommitted: false, savedAt: Date.now() }));
+      return (st.currentTrick || []).length;
     })()`);
     const deepUrl = `${targetUrl}?view=guide&tab=tactics`;
     await cdp.send('Page.navigate', { url: deepUrl });
@@ -602,7 +603,7 @@ async function runSuite() {
       trickCards: window.__whistApp.state?.currentTrick?.length || 0,
       curPlayer: window.__whistApp.state?.currentPlayer,
     })`);
-    assert(pausedBehindGuide.trickCards === 0 && pausedBehindGuide.curPlayer === 1, `Bots played behind deep-linked Guide: ${JSON.stringify(pausedBehindGuide)}`);
+    assert(pausedBehindGuide.trickCards === beforeTrickCards && pausedBehindGuide.curPlayer === 1, `Bots played behind deep-linked Guide: before=${beforeTrickCards}, got=${JSON.stringify(pausedBehindGuide)}`);
     // Click another TOC tab then click Back: must return to Whist game table, NOT navigate off-site
     await cdp.eval(`document.querySelectorAll('.guide-tab')[3].click()`);
     await sleep(100);
